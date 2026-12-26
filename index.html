@@ -739,7 +739,7 @@ var TPL_TITLE = "Mina Fam";
 
   /* ================= analog mode ================= */
   var A_C = 227;
-  var A_SLOT = { time: 294, date: 350, data: 386 };
+  var A_SLOT = { time: 286, date: 340, data: 376 };
   var WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
   function roundRectPath(g, x, y, w, h, r) {
@@ -856,7 +856,7 @@ var TPL_TITLE = "Mina Fam";
       parts.push({ k: 'date', w: 2 * G.w });
     }
     if (!parts.length) return out;
-    var gap = parts.length > 1 ? 14 : 0;
+    var gap = parts.length > 1 ? 6 : 0;
     var total = 0;
     parts.forEach(function (q) { total += q.w; });
     total += gap * (parts.length - 1);
@@ -876,11 +876,11 @@ var TPL_TITLE = "Mina Fam";
     if (a.battery) items.push('battery');
     var out = {};
     if (!items.length) return out;
-    var bw = 78, gap = 30;
+    var bw = 66, gap = 20;
     var total = items.length * bw + (items.length - 1) * gap;
     var x = Math.round(A_C - total / 2);
     items.forEach(function (k) {
-      out[k] = { x: x, y: A_SLOT.data - 13, w: bw, h: 26, icon: x - 15 };
+      out[k] = { x: x, y: A_SLOT.data - 13, w: bw, h: 26, icon: x - 13 };
       x += bw + gap;
     });
     return out;
@@ -942,6 +942,7 @@ var TPL_TITLE = "Mina Fam";
       g.save();
       g.font = '600 20px ' + FONTS.sans.s;
       g.fillStyle = a.dcolor;
+      g.textAlign = 'left';
       g.textBaseline = 'middle';
       var sample = { steps: '7456', heart: '72', battery: '86%' };
       keys.forEach(function (k) { g.fillText(sample[k], C[k].x + 2, C[k].y + 13); });
@@ -1792,7 +1793,8 @@ var TPL_TITLE = "Mina Fam";
   setInterval(function () { draw(); }, 1000);
   syncUI();
   window.FW = {
-    st: st, build: buildHwt, buildAnalog: buildHwtAnalog, redraw: redrawAll, draw: draw, importHwt: importHwt, sync: syncUI,
+    st: st, build: buildHwt, buildAnalog: buildHwtAnalog,
+    lay: { time: analogTimeLayout, date: analogDateLayout, data: analogDataLayout, lens: handLens }, redraw: redrawAll, draw: draw, importHwt: importHwt, sync: syncUI,
     projectObj: projectObject, loadObj: loadObject,
     setTime: function (h, m, sec) { fixedTime = new Date(2026, 0, 1, h, m, sec || 0); draw(); },
     live: function () { fixedTime = null; draw(); }
