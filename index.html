@@ -57,7 +57,7 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 </style>
 </head>
 <body>
-<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v1.4</div></div></div>
+<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v1.5</div></div></div>
 <div class="layout"><div class="stagewrap"><div class="stagebox"><canvas id="stage" width="454" height="454"></canvas></div></div>
 
 <div class="panel">
@@ -66,6 +66,13 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
     <div class="seg" id="seg-mode">
       <button data-v="digital" class="on">رقمي</button><button data-v="analog">أنالوج</button>
     </div>
+  </div>
+
+  <div class="sec hide" id="sec-imp">
+    <div class="h">وجهة مفتوحة من ملف</div>
+    <div class="row" style="color:#9aa6b8;font-size:12.5px" id="imptxt">—</div>
+    <div id="implist"></div>
+    <button class="btn s w" id="impnew">ابدأ وجهة جديدة من الصفر</button>
   </div>
 
   <div class="sec hide" id="sec-analog">
@@ -546,6 +553,7 @@ var TPL_TITLE = "Mina Fam";
       steps: false, heart: false, battery: false,
       dcolor: '#ffffff', dsize2: 30, wcolor: '#ffffff'
     },
+    imp: null,   /* imported .hwt model */
     ov: []   /* overlay images: {cv,thumb,cx,cy,size,rot,driver,dpu,dir,px,py} */
   };
 
@@ -689,6 +697,7 @@ var TPL_TITLE = "Mina Fam";
   var ctx = stage.getContext('2d');
 
   function drawTo(g, time) {
+    if (st.imp && IMP) { drawImported(g, time); return; }
     g.clearRect(0, 0, S, S);
     g.drawImage(bgCanvas, 0, 0);
     drawOverlays(g, time);
@@ -1149,8 +1158,8 @@ var TPL_TITLE = "Mina Fam";
     var h = time.getHours(), m = time.getMinutes(), sec = time.getSeconds();
     if (L.driver === 'sec') return sec / 60;
     if (L.driver === 'min') return (m + sec / 60) / 60;
-    if (L.driver === 'hour12') return ((h % 12) + m / 60) / 12;
-    if (L.driver === 'hour24') return (h + m / 60) / 24;
+    if (L.driver === 'hour12') return ((h % 12) + m / 60 + sec / 3600) / 12;
+    if (L.driver === 'hour24') return (h + m / 60 + sec / 3600) / 24;
     if (L.driver === 'steps') return 0.62;
     return 0.8;
   }
@@ -1452,151 +1461,454 @@ var TPL_TITLE = "Mina Fam";
     return '#' + best.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
   }
 
+  /* ================= .hwt import + round-trip export (v1.5) ================= */
+  var IMP = null;
+  var DRV_OF = { 150: 'hour12', 151: 'hour24', 153: 'min', 154: 'sec', 161: 'steps', 163: 'battery' };
+  var FONT_PX = { 127: 20, 132: 38, 134: 20, 135: 23, 146: 20, 148: 23, 149: 26, 163: 22, 164: 30, 169: 30 };
+  var VAL_LABEL = { 59: 'وقت س', 60: 'وقت ص', 61: 'دقايق ع', 62: 'دقايق آ', 63: 'ثواني ع', 64: 'ثواني آ',
+    52: 'اليوم', 70: 'تاريخ ع', 71: 'تاريخ آ', 51: 'الشهر', 0: 'الخطوات', 1: 'الكالوري',
+    2: 'النبض', 9: 'البطارية', 12: 'الساعة', 13: 'الدقايق', 17: 'التاريخ',
+    231: 'اليوم', 232: 'الشهر', 233: 'ص/م', 150: 'عقرب ساعة ١٢', 151: 'عقرب ساعة ٢٤',
+    153: 'عقرب دقايق', 154: 'عقرب ثواني', 161: 'نسبة الخطوات', 163: 'نسبة البطارية' };
+
+  function pad3(n) { var s = String(n); while (s.length < 3) s = '0' + s; return s; }
+  function hex2(n) { n = Math.max(0, Math.min(255, Math.round(n))); return (n < 16 ? '0' : '') + n.toString(16); }
+  function elSub(inner, fn) { for (var i = 0; i < inner.length; i++) if (inner[i][0] === fn) return HWT.pbRead(inner[i][2]); return null; }
+  function fNum(f, fn) { if (!f) return 0; for (var i = 0; i < f.length; i++) if (f[i][0] === fn && f[i][1] === 0) return f[i][2]; return 0; }
+  function fStr(f, fn) { if (!f) return null; for (var i = 0; i < f.length; i++) if (f[i][0] === fn && f[i][1] === 2) return HWT.utf8(f[i][2]); return null; }
+  function fF(f, fn) {
+    if (!f) return 0;
+    for (var i = 0; i < f.length; i++) if (f[i][0] === fn && f[i][1] === 5) {
+      var v = f[i][2]; return new DataView(v.buffer, v.byteOffset, 4).getFloat32(0, true);
+    }
+    return 0;
+  }
+  function fSet(f, fn, wt, val) {
+    var out = f.slice();
+    for (var i = 0; i < out.length; i++) if (out[i][0] === fn) { out[i] = [fn, wt, val]; return out; }
+    out.push([fn, wt, val]);
+    return out;
+  }
+
+  function impImg(id) { return IMP && IMP.imgs[parseInt(id, 10) - 1] || null; }
+  function impCv(id) {
+    var im = impImg(id); if (!im) return null;
+    if (!im.cv) {
+      im.cv = blankCanvas(im.w, im.h);
+      im.cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.w, im.h), 0, 0);
+    }
+    return im.cv;
+  }
+  function impThumb(id) {
+    var cv = impCv(id); if (!cv) return '';
+    var t = blankCanvas(56, 56), g = t.getContext('2d');
+    var sc = Math.min(56 / cv.width, 56 / cv.height);
+    g.drawImage(cv, (56 - cv.width * sc) / 2, (56 - cv.height * sc) / 2, cv.width * sc, cv.height * sc);
+    return t.toDataURL();
+  }
+
+  /* which image ids does a digit row show, in order */
+  function slotIds(f10) {
+    var out = [];
+    if (!f10) return out;
+    f10.forEach(function (f) {
+      if (f[1] === 2) out[f[0] - 1] = f[2].length ? HWT.utf8(f[2]) : null;
+      else if (f[1] === 0) out[f[0] - 1] = null;
+    });
+    return out;
+  }
+  function sampleFor(code, T) {
+    if (code === 0) return String(T.steps);
+    if (code === 1) return String(T.cal);
+    if (code === 2) return String(T.hr);
+    if (code === 9) return String(T.batt);
+    if (code === 12) return String(T.hh);
+    if (code === 13) return String(T.mm);
+    if (code === 17) return String(T.dd);
+    return '';
+  }
+  function firstSlot(row) {
+    for (var i = 0; i < row.slots.length; i++) if (row.slots[i]) return i;
+    return 0;
+  }
+  function digitsToSlots(row, T) {
+    var code = row.val;
+    var hh = T.hh, mm = T.mm, ss = T.ss, dd = T.dd, mo = T.mo, wk = T.wk;
+    if (code === 59) return [Math.floor(hh / 10) + 1];
+    if (code === 60) return [hh % 10 + 1];
+    if (code === 61) return [Math.floor(mm / 10) + 1];
+    if (code === 62) return [mm % 10 + 1];
+    if (code === 63) return [Math.floor(ss / 10) + 1];
+    if (code === 64) return [ss % 10 + 1];
+    if (code === 52) return [firstSlot(row) + wk + 1];
+    if (code === 51) return [firstSlot(row) + mo];
+    if (code === 70) return [Math.floor(dd / 10) + 1];
+    if (code === 71) return [dd % 10 + 1];
+    var s = sampleFor(code, T);
+    if (s) {
+      var out = [];
+      for (var i = 0; i < s.length; i++) out.push(+s.charAt(i) + 1);
+      return out;
+    }
+    return [1];
+  }
+
+  function impRowCv(row, slotIdx) {
+    if (row.cvs && slotIdx <= 10) return row.cvs[slotIdx - 1];
+    var id = row.slots[slotIdx - 1];
+    return id ? impCv(id) : null;
+  }
+
+  /* ---------- preview ---------- */
+  function drawOvLayer(g, L, time) {
+    if (!L.cv) return;
+    var ang = (L.rot ? ovAngle(L, time) : 0) * Math.PI / 180;
+    if (L.rect) {
+      var w2 = L.size, h2 = L.size * (L.asp || 1), k = w2 / L.rect.w;
+      g.save(); g.translate(L.cx, L.cy); g.rotate(ang);
+      g.drawImage(L.cv, -L.rect.px * k, -L.rect.py * k, L.cv.width * k, L.cv.height * k);
+      g.restore();
+      return;
+    }
+    var Gm = ovGeom(L);
+    if (!Gm) return;
+    if (L.rot) {
+      g.save(); g.translate(L.cx, L.cy); g.rotate(ang);
+      g.drawImage(L.cv, -Gm.px, -Gm.py, Gm.w, Gm.h);
+      g.restore();
+    } else {
+      g.drawImage(L.cv, Math.round(L.cx - Gm.w / 2), Math.round(L.cy - Gm.h / 2), Gm.w, Gm.h);
+    }
+  }
+
+  function drawImported(g, time) {
+    g.clearRect(0, 0, S, S);
+    g.drawImage(bgCanvas, 0, 0);
+    var T = { hh: time.getHours(), mm: time.getMinutes(), ss: time.getSeconds(),
+              dd: time.getDate(), mo: time.getMonth() + 1, wk: time.getDay(),
+              steps: 6543, cal: 320, hr: 72, batt: 88 };
+    for (var i = 0; i < IMP.els.length; i++) {
+      var e = IMP.els[i];
+      if (e.k === 'bg') continue;
+      if (e.k === 'pic') { var cv = impCv(e.id); if (cv) g.drawImage(cv, e.x, e.y); continue; }
+      if (e.k === 'digits') {
+        var want = digitsToSlots(e, T), x = e.x;
+        for (var w = 0; w < want.length; w++) {
+          var c2 = impRowCv(e, want[w]);
+          if (!c2) continue;
+          g.drawImage(c2, x, e.y);
+          x += c2.width;
+        }
+        continue;
+      }
+      if (e.k === 'rot') { drawOvLayer(g, e.ov, time); continue; }
+      if (e.k === 'text') {
+        var txt = sampleFor(e.val, T) || e.txt || '';
+        if (!txt) continue;
+        var px = FONT_PX[e.font] || Math.max(10, Math.round(e.h * 0.7));
+        g.save();
+        g.fillStyle = e.rgb;
+        g.font = '700 ' + px + 'px -apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+        g.textBaseline = 'top';
+        g.fillText(txt, e.x, e.y);
+        g.restore();
+      }
+    }
+    for (i = 0; i < st.ov.length; i++) if (!st.ov[i].keep) drawOvLayer(g, st.ov[i], time);
+  }
+
+  /* ---------- import ---------- */
   async function importHwt(file) {
     var bytes = new Uint8Array(await file.arrayBuffer());
     var z = await HWT.unzipAll(bytes);
-    if (!z['com.huawei.watchface']) throw new Error('no watchface');
-    var w2 = HWT.parseRaw(z['com.huawei.watchface']);
-    var t2 = HWT.pbRead(w2.proto);
-    var e2 = [];
-    t2.forEach(function (f, i) { if (f[0] === 1) e2.push(i); });
-    function innerOf(ei) { return HWT.pbRead(t2[e2[ei]][2]); }
-    function typeOf(inner) { return inner[0][2]; }
-    function subFields(inner, fn) {
-      for (var i = 0; i < inner.length; i++) if (inner[i][0] === fn) return HWT.pbRead(inner[i][2]);
-      return null;
-    }
-    function kv(fields, fn) {
-      if (!fields) return 0;
-      for (var i = 0; i < fields.length; i++) if (fields[i][0] === fn && fields[i][1] === 0) return fields[i][2];
-      return 0;
-    }
-    function digitsOf(fields10) {
-      var out = [];
-      if (!fields10) return out;
-      fields10.forEach(function (f) {
-        if (f[1] === 2) out[f[0] - 1] = f[2].length ? HWT.utf8(f[2]) : null;
-        else if (f[1] === 0) out[f[0] - 1] = null;
-      });
-      return out;
-    }
-    function imgById(id) {
-      var idx = parseInt(id, 10) - 1;
-      if (!(idx >= 0 && idx < w2.fat.length)) return null;
-      var e = w2.fat[idx];
-      if (!e.sz) return null;
-      return HWT.decodeImage(w2.body, e.off, e.sz);
-    }
+    if (!z['com.huawei.watchface']) throw new Error('الملف مش وجهة ساعة (.hwt)');
+    var wf2 = HWT.parseRaw(z['com.huawei.watchface']);
+    var tree = HWT.pbRead(wf2.proto);
+    var eidx = [];
+    tree.forEach(function (f, i) { if (f[0] === 1) eidx.push(i); });
+    if (!eidx.length) throw new Error('الملف مفيهوش عناصر');
 
-    /* background = first type-0 element whose image is 454x454 */
-    var bgImg = null;
-    for (var i = 0; i < e2.length; i++) {
-      var inner = innerOf(i);
-      if (typeOf(inner) !== 0) continue;
-      var f2 = subFields(inner, 2);
-      var id = null;
-      if (f2) for (var j = 0; j < f2.length; j++) if (f2[j][0] === 1 && f2[j][1] === 2) id = HWT.utf8(f2[j][2]);
-      if (!id) continue;
-      var idx = parseInt(id, 10) - 1;
-      var dim = w2.dims[idx];
-      if (dim && dim.w >= 400 && dim.h >= 400 && !bgImg) {
-        var dec = imgById(id);
-        if (dec) bgImg = dec;
-      }
-    }
-    if (bgImg) {
-      var cvs = blankCanvas(bgImg.w, bgImg.h);
-      var idata = new ImageData(new Uint8ClampedArray(bgImg.data), bgImg.w, bgImg.h);
-      cvs.getContext('2d').putImageData(idata, 0, 0);
-      st.bg.mode = 'photo'; st.bg.photo = cvs; st.bg.dim = 0; st.bg.ring = 'none';
-    }
+    var imgs = [];
+    wf2.fat.forEach(function (e, k) {
+      if (!e.sz) { imgs.push(null); return; }
+      var d = HWT.decodeImage(wf2.body, e.off, e.sz);
+      imgs.push({ id: pad3(k + 1), w: d.w, h: d.h, data: d.data, cv: null });
+    });
 
-    /* time: the four type-6 elements in order */
-    var sixes = [];
-    for (i = 0; i < e2.length; i++) {
-      var inn = innerOf(i);
-      if (typeOf(inn) === 6) sixes.push({ inner: inn });
-    }
-    if (sixes.length >= 4) {
-      var hs = [], ms = [], hw = 0, hh = 0, mw = 0, mh = 0, hc = null, mc = null, pos = [];
-      for (var q = 0; q < 4; q++) {
-        var inn2 = sixes[q].inner, f8 = subFields(inn2, 8);
-        var x = kv(f8, 1), y = kv(f8, 2);
-        var dg = digitsOf(subFields(f8, 10));
-        pos.push({ x: x, y: y });
-        for (var d = 0; d < 10; d++) {
-          var idg = dg[d];
-          if (!idg) continue;
-          var dm = w2.dims[parseInt(idg, 10) - 1];
-          if (!dm) continue;
-          var dec2 = imgById(idg);
-          if (!dec2) continue;
-          var cc = canvasFromImage(dec2, dec2.w, dec2.h);
-          if (q < 2) { hs[d] = cc; hw = dec2.w; hh = dec2.h; if (!hc) hc = dominantColor(dec2); }
-          else { ms[d] = cc; mw = dec2.w; mh = dec2.h; if (!mc) mc = dominantColor(dec2); }
+    IMP = { name: file.name || 'face.hwt', wf: wf2, proto: wf2.proto, tree: tree,
+            imgs: imgs, els: [], title: '' };
+
+    st.ov = []; st.layers = []; st.time.locked = null; st.time.colon = false;
+    st.bg.mode = 'photo'; st.bg.photo = null; st.bg.dim = 0; st.bg.ring = 'none';
+    st.text.str = '';
+
+    var bgDone = false, rawCount = 0;
+    eidx.forEach(function (ei) {
+      var inner = HWT.pbRead(tree[ei][2]);
+      var type = inner[0][2];
+      if (type === 0) {
+        var b = elSub(inner, 2);
+        if (!b) { IMP.els.push({ k: 'raw', t: type, ei: ei }); rawCount++; return; }
+        var id = fStr(b, 1), x = fNum(b, 2), y = fNum(b, 3), im = impImg(id);
+        if (!im) { IMP.els.push({ k: 'raw', t: type, ei: ei }); rawCount++; return; }
+        if (im.w >= 400 && im.h >= 400 && !bgDone) {
+          bgDone = true;
+          st.bg.photo = impCv(id);
+          IMP.bgId = id; IMP.bgOrig = st.bg.photo;
+          IMP.els.push({ k: 'bg', t: 0, ei: ei, id: id, x: x, y: y });
+        } else {
+          IMP.els.push({ k: 'pic', t: 0, ei: ei, id: id, x: x, y: y, w: im.w, h: im.h });
         }
+        return;
       }
-      for (d = 0; d < 10; d++) {
-        if (!hs[d]) hs[d] = blankCanvas(hw, hh);
-        if (!ms[d]) ms[d] = blankCanvas(mw, mh);
+      if (type === 6) {
+        var b6 = elSub(inner, 8);
+        if (!b6) { IMP.els.push({ k: 'raw', t: type, ei: ei }); rawCount++; return; }
+        IMP.els.push({ k: 'digits', t: 6, ei: ei, x: fNum(b6, 1), y: fNum(b6, 2),
+                       val: fNum(b6, 3), align: fNum(b6, 4), slots: slotIds(elSub(b6, 10)),
+                       cvs: null, gen: null });
+        return;
       }
-      st.time.locked = { h: hs, m: ms, hw: hw, hh: hh, mw: mw, mh: mh };
-      st.time.layout = 'custom';
-      st.time.hx = pos[0].x; st.time.hy = pos[0].y;
-      st.time.mx = pos[2].x; st.time.my = pos[2].y;
-      st.time.hColor = hc || '#ffffff';
-      st.time.mColor = mc || '#ffffff';
-      st.time.hSize = Math.round(hh / 1.36);
-      st.time.mSize = Math.round(mh / 1.36);
-    }
-
-    /* extra type-0 elements beyond the template baseline = imported layers */
-    st.layers = [];
-    for (i = 0; i < e2.length; i++) {
-      var in3 = innerOf(i);
-      if (typeOf(in3) !== 0) continue;
-      var f2b = subFields(in3, 2);
-      var idb = null, xb = 0, yb = 0;
-      if (f2b) for (j = 0; j < f2b.length; j++) {
-        if (f2b[j][0] === 1 && f2b[j][1] === 2) idb = HWT.utf8(f2b[j][2]);
-        if (f2b[j][0] === 2) xb = f2b[j][2];
-        if (f2b[j][0] === 3) yb = f2b[j][2];
+      if (type === 1) {
+        var b1 = elSub(inner, 3);
+        if (!b1) { IMP.els.push({ k: 'raw', t: type, ei: ei }); rawCount++; return; }
+        var rid = fStr(b1, 1);
+        var rw = fNum(b1, 4), rh = fNum(b1, 5);
+        var a0 = fF(b1, 8), a1 = fF(b1, 9), code = fNum(b1, 10);
+        var drv = DRV_OF[code] || null;
+        var span = Math.abs(a1 - a0) || 360;
+        var L = {
+          cv: impCv(rid), thumb: impThumb(rid), keep: true, ei: ei,
+          rect: { x: fNum(b1, 2), y: fNum(b1, 3), w: rw, h: rh, px: fNum(b1, 6), py: fNum(b1, 7) },
+          cx: fNum(b1, 2) + rw / 2, cy: fNum(b1, 3) + rh / 2, size: rw,
+          asp: rh && rw ? rh / rw : 1,
+          rot: true, driver: drv || 'sec', dir: a1 < a0 ? -1 : 1,
+          dpu: drv ? Math.round(span / SPIN_UNITS[drv] * 100) / 100 : 6,
+          px: rw ? fNum(b1, 6) / rw : 0.5, py: rh ? fNum(b1, 7) / rh : 0.5,
+          a0: a0, code: code, label: VAL_LABEL[code] || ('عنصر ' + code)
+        };
+        st.ov.push(L);
+        IMP.els.push({ k: 'rot', t: 1, ei: ei, ov: L });
+        return;
       }
-      if (!idb) continue;
-      var ix = parseInt(idb, 10) - 1;
-      var dm2 = w2.dims[ix];
-      if (!dm2 || dm2.w >= 400) continue;
-      if (ix === 1) continue;
-      if (ix < 55) continue;
-      var dec3 = imgById(idb);
-      if (!dec3) continue;
-      st.layers.push({ cv: canvasFromImage(dec3, dec3.w, dec3.h), x: xb, y: yb });
-    }
+      if (type === 3) {
+        var b3 = elSub(inner, 5);
+        if (!b3) { IMP.els.push({ k: 'raw', t: type, ei: ei }); rawCount++; return; }
+        IMP.els.push({ k: 'text', t: 3, ei: ei, x: fNum(b3, 1), y: fNum(b3, 2),
+                       w: fNum(b3, 3), h: fNum(b3, 4),
+                       rgb: '#' + hex2(fNum(b3, 5)) + hex2(fNum(b3, 6)) + hex2(fNum(b3, 7)),
+                       val: fNum(b3, 8), align: fNum(b3, 9), font: fNum(b3, 11),
+                       alpha: fNum(b3, 12), txt: '' });
+        return;
+      }
+      IMP.els.push({ k: 'raw', t: type, ei: ei }); rawCount++;
+    });
 
-    /* seconds dot */
-    for (i = 0; i < e2.length; i++) {
-      var in4 = innerOf(i);
-      if (typeOf(in4) !== 1) continue;
-      var f3 = subFields(in4, 3);
-      var idt = null;
-      if (f3) for (j = 0; j < f3.length; j++) if (f3[j][0] === 1 && f3[j][1] === 2) idt = HWT.utf8(f3[j][2]);
-      if (!idt) continue;
-      var dec4 = imgById(idt);
-      if (!dec4) continue;
-      st.time.dot = !isBlank(dec4);
-      if (st.time.dot) st.time.dotColor = dominantColor(dec4);
-    }
+    IMP.rawCount = rawCount;
+    IMP.count = IMP.els.length;
 
-    /* title */
+    if (!st.bg.photo) { st.bg.mode = 'grad'; st.bg.photo = null; }
+
     if (z['description.xml']) {
       var dx = HWT.utf8(z['description.xml']);
       var mt = /<title>([^<]*)<\/title>/.exec(dx);
       if (mt) st.title = mt[1];
     }
-    syncUI();
-    redrawAll();
-    $('clr').classList.toggle('hide', st.layers.length === 0);
-    toast('تم الفتح');
+    st.imp = IMP;
+    syncUI(); redrawAll();
+    toast('تم فتح الوجهة: ' + IMP.els.length + ' عنصر');
+  }
+
+  function impReset() {
+    IMP = null; st.imp = null;
+    st.ov = []; st.layers = [];
+    st.bg.photo = null; st.bg.mode = 'grad'; st.bg.ring = 'dots'; st.bg.dim = 0;
+    st.mode = 'digital'; st.time.locked = null;
+    syncUI(); redrawAll();
+    toast('وجهة جديدة');
+  }
+
+  /* ---------- export: rebuild the imported tree ---------- */
+  async function buildHwtImported() {
+    var wf2 = IMP.wf;
+    var tree = HWT.pbRead(IMP.proto);
+    /* layers deleted in the editor: drop their elements (and name/author) first */
+    var gone = [];
+    for (var gi = 0; gi < IMP.els.length; gi++) {
+      var ge = IMP.els[gi];
+      if (ge.k === 'rot' && st.ov.indexOf(ge.ov) < 0) gone.push(ge.ei);
+    }
+    gone.sort(function (a, b) { return b - a; });
+    gone.forEach(function (ei) {
+      var n3 = 1;
+      if (ei + 1 < tree.length && tree[ei + 1][0] === 2) n3++;
+      if (ei + 2 < tree.length && tree[ei + 2][0] === 3) n3++;
+      tree.splice(ei, n3);
+    });
+    if (gone.length) {
+      IMP.els = IMP.els.filter(function (e) { return gone.indexOf(e.ei) < 0; });
+      IMP.els.forEach(function (e) {
+        var sh = 0;
+        gone.forEach(function (g) { if (g < e.ei) sh++; });
+        e.ei -= sh * 3;
+      });
+    }
+    var blobs = new Array(wf2.fat.length).fill(null);
+    function addImg(cv) {
+      var id = pad3(blobs.length + 1);
+      blobs.push(encodeCanvas(cv));
+      return id;
+    }
+    var asciiTitle = (st.title || 'Face').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'FaceWatch';
+    var nm = HWT.strBytes(asciiTitle), au = HWT.strBytes('Mina Fam');
+
+    for (var i = 0; i < IMP.els.length; i++) {
+      var e = IMP.els[i];
+      if (e.k === 'raw') continue;
+      var ei = e.ei;
+      var inner = HWT.pbRead(tree[ei][2]);
+      if (e.k === 'bg') {
+        var b = elSub(inner, 2);
+        if (st.bg.photo && st.bg.photo !== IMP.bgOrig) {
+          var cvb = blankCanvas(S, S), gb = cvb.getContext('2d');
+          gb.drawImage(st.bg.photo, 0, 0, S, S);
+          b = fSet(b, 1, 2, HWT.strBytes(addImg(cvb)));
+        }
+        b = fSet(b, 2, 0, e.x); b = fSet(b, 3, 0, e.y);
+        inner = fSet(inner, 2, 2, HWT.pbWrite(b));
+      } else if (e.k === 'pic') {
+        var bp = elSub(inner, 2);
+        bp = fSet(bp, 2, 0, e.x); bp = fSet(bp, 3, 0, e.y);
+        inner = fSet(inner, 2, 2, HWT.pbWrite(bp));
+      } else if (e.k === 'digits') {
+        var b6 = elSub(inner, 8);
+        b6 = fSet(b6, 1, 0, e.x); b6 = fSet(b6, 2, 0, e.y);
+        if (e.cvs) {
+          var f10 = elSub(b6, 10);
+          var out = [];
+          f10.forEach(function (f) {
+            var k = f[0];
+            if (k <= 10 && f[1] === 2 && f[2].length) {
+              var id = addImg(e.cvs[k - 1]);
+              out.push([k, 2, HWT.strBytes(id)]);
+            } else out.push([k, f[1], f[2]]);
+          });
+          b6 = fSet(b6, 10, 2, HWT.pbWrite(out));
+        }
+        inner = fSet(inner, 8, 2, HWT.pbWrite(b6));
+      } else if (e.k === 'text') {
+        var b3 = elSub(inner, 5);
+        var rg = hexRgb(e.rgb);
+        b3 = fSet(b3, 1, 0, Math.round(e.x)); b3 = fSet(b3, 2, 0, Math.round(e.y));
+        b3 = fSet(b3, 3, 0, Math.round(e.w)); b3 = fSet(b3, 4, 0, Math.round(e.h));
+        b3 = fSet(b3, 5, 0, rg.r); b3 = fSet(b3, 6, 0, rg.g); b3 = fSet(b3, 7, 0, rg.b);
+        b3 = fSet(b3, 8, 0, e.val);
+        inner = fSet(inner, 5, 2, HWT.pbWrite(b3));
+      } else if (e.k === 'rot') {
+        var L = e.ov, R = L.rect;
+        var wR = Math.round(L.size), hR = Math.round(L.size * (L.asp || 1));
+        var kR = L.size / R.w;
+        var xR = Math.round(L.cx - wR / 2), yR = Math.round(L.cy - hR / 2);
+        var a0 = L.a0 || 0, a1 = L.rot === false ? a0 : a0 + ovEnd(L);
+        var codeOut = (L.driver && DRV_OF[L.code] === L.driver) ? L.code : (SPIN_CODE[L.driver] || L.code || 154);
+        var imgId = fStr(elSub(inner, 3), 1) || '';
+        if (Math.abs(kR - 1) > 0.002) {
+          var ncv = blankCanvas(Math.max(1, Math.round(L.cv.width * kR)), Math.max(1, Math.round(L.cv.height * kR)));
+          ncv.getContext('2d').drawImage(L.cv, 0, 0, ncv.width, ncv.height);
+          imgId = addImg(ncv);
+        }
+        var b1 = HWT.pbWrite([
+          [1, 2, HWT.strBytes(imgId)],
+          [2, 0, xR], [3, 0, yR],
+          [4, 0, wR], [5, 0, hR],
+          [6, 0, Math.round(R.px * kR)], [7, 0, Math.round(R.py * kR)],
+          [8, 5, f32(a0)], [9, 5, f32(a1)],
+          [10, 0, codeOut]
+        ]);
+        inner = fSet(inner, 3, 2, b1);
+      }
+      tree[ei] = [1, 2, HWT.pbWrite(inner)];
+    }
+
+    /* overlays the user added on top of an imported face */
+    var extra = [];
+    for (i = 0; i < st.ov.length; i++) {
+      if (st.ov[i].keep || !st.ov[i].cv) continue;
+      var LO = st.ov[i];
+      var ido = pad3(blobs.length + 1);
+      blobs.push(encodeCanvas(ovCanvas(LO)));
+      extra.push(ovElement(LO, ido));
+    }
+    if (extra.length) {
+      var at = 0;
+      IMP.els.forEach(function (e) { if (e.k === 'bg') at = e.ei + 3; });
+      if (!at) at = tree.length;
+      for (var q = extra.length - 1; q >= 0; q--) tree.splice(at, 0, [1, 2, extra[q]], [2, 2, nm], [3, 2, au]);
+    }
+
+    var proto = HWT.pbWrite(tree);
+    var raw = HWT.buildRaw(wf2, proto, blobs);
+    var title = (st.title || 'Face').trim() || 'Face';
+    var cover = await toBlob(squarePreview(960, false), 'image/jpeg', 0.9);
+    var aod = await toBlob(squarePreview(960, true), 'image/jpeg', 0.85);
+    var icon = await toBlob(squarePreview(390, false), 'image/jpeg', 0.9);
+    var zip = await HWT.zipWrite([
+      { name: 'com.huawei.watchface', data: raw },
+      { name: 'description.xml', data: HWT.strBytes(buildDescription(title)) },
+      { name: 'preview/', data: new Uint8Array(0) },
+      { name: 'preview/cover.jpg', data: cover },
+      { name: 'preview/aod.jpg', data: aod },
+      { name: 'preview/icon_small.jpg', data: icon }
+    ]);
+    return { zip: zip, raw: raw, title: title, images: blobs.length, elements: tree.length / 3 };
+  }
+
+  /* ---------- imported-element list UI ---------- */
+  function impLabel(e) {
+    if (e.k === 'bg') return 'الخلفية';
+    if (e.k === 'pic') return 'صورة ثابتة';
+    if (e.k === 'digits') return 'أرقام: ' + (VAL_LABEL[e.val] || ('كود ' + e.val));
+    if (e.k === 'text') return 'نص: ' + (VAL_LABEL[e.val] || 'ثابت');
+    if (e.k === 'rot') return 'يدور: ' + (e.ov.label || '');
+    return 'عنصر محفوظ (نوع ' + e.t + ')';
+  }
+  function impCard(e, i) {
+    var h = '<div class="improw" data-i="' + i + '" style="border-top:1px solid #1b2130;padding-top:8px;margin-top:8px">';
+    h += '<div class="row"><b style="flex:1">' + impLabel(e) + '</b></div>';
+    if (e.k === 'raw') {
+      h += '<div class="row" style="color:#7c8798;font-size:12px">مش متحرر في المحرر — هيتصدّر زي ما هو.</div>';
+      return h + '</div>';
+    }
+    h += '<div class="row"><label>أفقي</label><input type="range" data-k="x" min="0" max="454" value="' + Math.round(e.x) + '"><span class="val">' + Math.round(e.x) + '</span>'
+      + '<label>رأسي</label><input type="range" data-k="y" min="0" max="454" value="' + Math.round(e.y) + '"><span class="val">' + Math.round(e.y) + '</span></div>';
+    if (e.k === 'digits') {
+      var fonts = [['bold', 'عريض'], ['sans', 'عادي'], ['thin', 'رفيع'], ['serif', 'سيريف'], ['mono', 'مونو'], ['impact', 'امباكت']];
+      var gen = e.gen || { font: 'bold', size: 0, color: '#ffffff' };
+      h += '<div class="row"><label>الخط</label><div class="seg" data-seg="ifont" style="flex:1;margin:0">';
+      fonts.forEach(function (f) { h += '<button data-v="' + f[0] + '"' + (gen.font === f[0] ? ' class="on"' : '') + '>' + f[1] + '</button>'; });
+      h += '</div></div>';
+      h += '<div class="row"><label>الحجم</label><input type="range" data-k="isize" min="12" max="120" value="' + (gen.size || 32) + '"><span class="val">' + (gen.size || 32) + '</span>'
+        + '<label>اللون</label><input type="color" data-k="icolor" value="' + gen.color + '"></div>';
+      h += '<div class="row" style="color:#7c8798;font-size:12px">لو غيّرت الخط أو الحجم أو اللون، الأرقام هتترسم من جديد بالخط ده.</div>';
+    }
+    if (e.k === 'text') {
+      var opts = [['0', 'الخطوات'], ['2', 'النبض'], ['9', 'البطارية'], ['-1', 'ثابت']];
+      h += '<div class="row"><label>المحتوى</label><div class="seg" data-seg="ival" style="flex:1;margin:0">';
+      opts.forEach(function (o) {
+        var cur = (o[0] === '-1' ? (e.val === -1 ? 'on' : '') : (String(e.val) === o[0] ? 'on' : ''));
+        h += '<button data-v="' + o[0] + '"' + (cur ? ' class="' + cur + '"' : '') + '>' + o[1] + '</button>';
+      });
+      h += '</div></div>';
+      if (e.val === -1) h += '<div class="row"><input type="text" data-k="itxt" maxlength="16" value="' + (e.txt || '') + '" placeholder="اكتب النص"></div>';
+      h += '<div class="row"><label>اللون</label><input type="color" data-k="icolor" value="' + e.rgb + '"></div>';
+    }
+    return h + '</div>';
+  }
+  function renderImpList() {
+    var box = $('implist');
+    if (!IMP) { box.innerHTML = ''; return; }
+    $('imptxt').textContent = IMP.name + ' — ' + IMP.els.length + ' عنصر، ' + IMP.imgs.length + ' صورة' + (IMP.rawCount ? '، ' + IMP.rawCount + ' عنصر محفوظ زي ما هو' : '');
+    box.innerHTML = IMP.els.map(impCard).join('');
   }
 
   /* ---------- project save / load ---------- */
@@ -1716,12 +2028,16 @@ var TPL_TITLE = "Mina Fam";
 
   function syncUI() {
     $('title').value = st.title;
+    var isImp = !!st.imp;
     segSet('seg-mode', st.mode);
-    $('sec-analog').classList.toggle('hide', st.mode !== 'analog');
-    $('sec-data').classList.toggle('hide', st.mode !== 'analog');
-    $('sec-time').classList.toggle('hide', st.mode === 'analog');
-    $('sec-text').classList.toggle('hide', st.mode === 'analog');
-    $('row-ring').classList.toggle('hide', st.mode === 'analog');
+    $('sec-imp').classList.toggle('hide', !isImp);
+    $('sec-mode').classList.toggle('hide', isImp);
+    $('sec-analog').classList.toggle('hide', isImp || st.mode !== 'analog');
+    $('sec-data').classList.toggle('hide', isImp || st.mode !== 'analog');
+    $('sec-time').classList.toggle('hide', isImp || st.mode === 'analog');
+    $('sec-text').classList.toggle('hide', isImp || st.mode === 'analog');
+    $('row-ring').classList.toggle('hide', isImp || st.mode === 'analog');
+    if (isImp) renderImpList();
     var A = st.analog;
     segSet('seg-hstyle', A.style);
     $('ahc').value = A.hColor; $('amc').value = A.mColor; $('asc').value = A.sColor;
@@ -1792,7 +2108,7 @@ var TPL_TITLE = "Mina Fam";
     };
     var h = '<div class="ovcard" data-i="' + idx + '" style="border-top:1px solid #1b2130;padding-top:8px;margin-top:8px">';
     h += '<div class="row"><img src="' + (L.thumb || '') + '" style="width:38px;height:38px;border-radius:8px;background:#0c0f16;object-fit:contain">'
-      + '<b style="flex:1">صورة ' + (idx + 1) + '</b><button class="btn s" data-act="del" style="padding:6px 12px">حذف</button></div>';
+      + '<b style="flex:1">' + (L.label ? L.label : 'صورة ' + (idx + 1)) + '</b><button class="btn s" data-act="del" style="padding:6px 12px">حذف</button></div>';
     h += '<div class="row"><label>الحجم</label><input type="range" data-k="size" min="30" max="454" value="' + L.size + '"><span class="val">' + L.size + '</span></div>';
     h += '<div class="row"><label>أفقي</label><input type="range" data-k="cx" min="0" max="454" value="' + L.cx + '"><span class="val">' + L.cx + '</span>'
       + '<label>رأسي</label><input type="range" data-k="cy" min="0" max="454" value="' + L.cy + '"><span class="val">' + L.cy + '</span></div>';
@@ -1803,8 +2119,10 @@ var TPL_TITLE = "Mina Fam";
         h += '<div class="row"><label>درجة لكل وحدة</label><input type="range" data-k="dpu" min="1" max="30" value="' + L.dpu + '"><span class="val">' + L.dpu + '</span></div>';
       }
       h += '<div class="row"><label>الاتجاه</label>' + seg('dir', [['1', 'مع'], ['-1', 'عكس']], L.dir) + '</div>';
-      h += '<div class="row"><label>نقطة الدوران أفقي</label><input type="range" data-k="px" min="0" max="100" value="' + Math.round(L.px * 100) + '"><span class="val">' + Math.round(L.px * 100) + '</span>'
-        + '<label>رأسي</label><input type="range" data-k="py" min="0" max="100" value="' + Math.round(L.py * 100) + '"><span class="val">' + Math.round(L.py * 100) + '</span></div>';
+      if (!L.keep) {
+        h += '<div class="row"><label>نقطة الدوران أفقي</label><input type="range" data-k="px" min="0" max="100" value="' + Math.round(L.px * 100) + '"><span class="val">' + Math.round(L.px * 100) + '</span>'
+          + '<label>رأسي</label><input type="range" data-k="py" min="0" max="100" value="' + Math.round(L.py * 100) + '"><span class="val">' + Math.round(L.py * 100) + '</span></div>';
+      }
     }
     return h + '</div>';
   }
@@ -1939,10 +2257,55 @@ var TPL_TITLE = "Mina Fam";
     im.src = url;
   });
 
+  function impRegen(row) {
+    var g2 = row.gen || (row.gen = { font: 'bold', size: 32, color: '#ffffff' });
+    if (!g2.size) {
+      var any = null;
+      for (var i = 0; i < row.slots.length; i++) if (row.slots[i]) { any = impImg(row.slots[i]); break; }
+      g2.size = any ? any.h : 32;
+    }
+    row.cvs = glyphSet(g2.font, g2.size, g2.color).set;
+  }
+
+  $('implist').addEventListener('input', function (e) {
+    var t = e.target, k = t.getAttribute && t.getAttribute('data-k');
+    if (!k || !IMP) return;
+    var row = t.closest('.improw'); if (!row) return;
+    var e2 = IMP.els[+row.getAttribute('data-i')]; if (!e2) return;
+    if (k === 'x' || k === 'y') {
+      e2[k] = +t.value;
+      var v = t.parentNode.querySelector('.val'); if (v) v.textContent = t.value;
+      draw(); return;
+    }
+    if (k === 'isize') {
+      e2.gen = e2.gen || { font: 'bold', size: 32, color: '#ffffff' };
+      e2.gen.size = +t.value;
+      var v2 = t.parentNode.querySelector('.val'); if (v2) v2.textContent = t.value;
+      impRegen(e2); draw(); return;
+    }
+    if (k === 'icolor') {
+      if (e2.k === 'text') e2.rgb = t.value;
+      else { e2.gen = e2.gen || { font: 'bold', size: 32, color: '#ffffff' }; e2.gen.color = t.value; impRegen(e2); }
+      draw(); return;
+    }
+    if (k === 'itxt') { e2.txt = t.value; draw(); }
+  });
+  $('implist').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || !IMP) return;
+    var seg = b.closest('.seg'); if (!seg) return;
+    var row = b.closest('.improw'); if (!row) return;
+    var e2 = IMP.els[+row.getAttribute('data-i')]; if (!e2) return;
+    var key = seg.getAttribute('data-seg'), v = b.getAttribute('data-v');
+    if (key === 'ifont') { e2.gen = e2.gen || { font: 'bold', size: 32, color: '#ffffff' }; e2.gen.font = v; impRegen(e2); }
+    else if (key === 'ival') { e2.val = +v; }
+    renderImpList(); draw();
+  });
+  $('impnew').addEventListener('click', function () { impReset(); });
+
   $('exp').addEventListener('click', async function () {
     try {
       toast('جاري التصدير');
-      var r = st.mode === 'analog' ? await buildHwtAnalog() : await buildHwt();
+      var r = st.imp ? await buildHwtImported() : (st.mode === 'analog' ? await buildHwtAnalog() : await buildHwt());
       saveBlob(r.zip, fileName(r.title));
       toast('تم التصدير — ' + Math.round(r.zip.length / 1024) + ' ك.ب');
     } catch (e) { toast('خطأ: ' + e.message); console.error(e); }
@@ -2026,8 +2389,9 @@ var TPL_TITLE = "Mina Fam";
   syncUI();
   window.FW = {
     st: st, build: buildHwt, buildAnalog: buildHwtAnalog,
-    lay: { time: analogTimeLayout, date: analogDateLayout, data: analogDataLayout, lens: handLens }, redraw: redrawAll, draw: draw, importHwt: importHwt, sync: syncUI,
+    lay: { time: analogTimeLayout, date: analogDateLayout, data: analogDataLayout, lens: handLens }, redraw: redrawAll, draw: draw, importHwt: importHwt, sync: syncUI, expImp: buildHwtImported, impReset: impReset, st: st,
     projectObj: projectObject, loadObj: loadObject,
+    glyphs: glyphSet, impRegen: impRegen,
     setTime: function (h, m, sec) { fixedTime = new Date(2026, 0, 1, h, m, sec || 0); draw(); },
     live: function () { fixedTime = null; draw(); }
   };
