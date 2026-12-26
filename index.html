@@ -1582,6 +1582,8 @@ var TPL_TITLE = "Mina Fam";
   }
 
   function drawImported(g, time) {
+    g.save();
+    g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'top';
     g.clearRect(0, 0, S, S);
     g.drawImage(bgCanvas, 0, 0);
     var T = { hh: time.getHours(), mm: time.getMinutes(), ss: time.getSeconds(),
@@ -1609,12 +1611,13 @@ var TPL_TITLE = "Mina Fam";
         g.save();
         g.fillStyle = e.rgb;
         g.font = '700 ' + px + 'px -apple-system,"Segoe UI",Roboto,Arial,sans-serif';
-        g.textBaseline = 'top';
+        g.textBaseline = 'top'; g.textAlign = 'left';
         g.fillText(txt, e.x, e.y);
         g.restore();
       }
     }
     for (i = 0; i < st.ov.length; i++) if (!st.ov[i].keep) drawOvLayer(g, st.ov[i], time);
+    g.restore();
   }
 
   /* ---------- import ---------- */
@@ -1892,14 +1895,12 @@ var TPL_TITLE = "Mina Fam";
       h += '<div class="row" style="color:#7c8798;font-size:12px">لو غيّرت الخط أو الحجم أو اللون، الأرقام هتترسم من جديد بالخط ده.</div>';
     }
     if (e.k === 'text') {
-      var opts = [['0', 'الخطوات'], ['2', 'النبض'], ['9', 'البطارية'], ['-1', 'ثابت']];
+      var opts = [['0', 'الخطوات'], ['2', 'النبض'], ['9', 'البطارية'], ['1', 'الكالوري']];
       h += '<div class="row"><label>المحتوى</label><div class="seg" data-seg="ival" style="flex:1;margin:0">';
       opts.forEach(function (o) {
-        var cur = (o[0] === '-1' ? (e.val === -1 ? 'on' : '') : (String(e.val) === o[0] ? 'on' : ''));
-        h += '<button data-v="' + o[0] + '"' + (cur ? ' class="' + cur + '"' : '') + '>' + o[1] + '</button>';
+        h += '<button data-v="' + o[0] + '"' + (String(e.val) === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>';
       });
       h += '</div></div>';
-      if (e.val === -1) h += '<div class="row"><input type="text" data-k="itxt" maxlength="16" value="' + (e.txt || '') + '" placeholder="اكتب النص"></div>';
       h += '<div class="row"><label>اللون</label><input type="color" data-k="icolor" value="' + e.rgb + '"></div>';
     }
     return h + '</div>';
