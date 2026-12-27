@@ -57,7 +57,7 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 </style>
 </head>
 <body>
-<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v1.5</div></div></div>
+<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v1.6</div></div></div>
 <div class="layout"><div class="stagewrap"><div class="stagebox"><canvas id="stage" width="454" height="454"></canvas></div></div>
 
 <div class="panel">
@@ -122,6 +122,22 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
       <input type="file" id="ovfile" accept="image/*" multiple hidden></div>
     <div id="ovlist"></div>
     <div class="row" style="color:#7c8798;font-size:12px">كل صورة ليها إعداداتها لوحدها. صورة كبيرة أو كتير ألوان بتخلي الوجهة تقيلة، والساعة تتأخر في التنوير.</div>
+  </div>
+  <div class="sec" id="sec-cut">
+    <div class="h">خلفية شفافة</div>
+    <div class="row"><button class="btn s" id="cutadd" style="flex:1">اختار صورة واشيل خلفيتها</button>
+      <input type="file" id="cutfile" accept="image/*" hidden></div>
+    <div id="cutwrap" class="hide">
+      <div style="margin:8px 0 4px;flex:none"><canvas id="cutprev" width="320" height="320" style="display:block;width:100%;height:auto;max-width:100%;flex:none;border-radius:12px;background:#0c0f16;touch-action:none"></canvas></div>
+      <div class="row"><label>التسامح</label><input type="range" id="cuttol" min="0" max="100" value="28"><span class="val" id="cuttolv">28</span></div>
+      <div class="row"><label>نعومة الحواف</label><input type="range" id="cutfea" min="0" max="12" value="3"><span class="val" id="cutfeav">3</span></div>
+      <div class="row"><label>اللون الممسوح</label><input type="color" id="cutcol" value="#ffffff">
+        <button class="btn s" id="cutpick" style="flex:1">اختار لون من الصورة</button></div>
+      <div class="row"><button class="btn s" id="cutauto" style="flex:1">اللون التلقائي</button>
+        <button class="btn s" id="cutuse" style="flex:1">استخدمها كلير</button></div>
+      <div class="row"><button class="btn s" id="cutdl" style="flex:1">نزّل PNG شفاف</button></div>
+      <div class="row" style="color:#7c8798;font-size:12px">كله بيحصل جوه المتصفح، مفيش رفع لأي سيرفر. لو الخلفية مش لون واحد، زوّد التسامح شوية بشوية لحد ما تتشال.</div>
+    </div>
   </div>
 
   <div class="sec" id="sec-bg">
@@ -2383,6 +2399,218 @@ var TPL_TITLE = "Mina Fam";
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
 
+
+  // ===== خلفية شفافة: cut the background in the browser =====
+  var CUT = { full:null, work:null, tol:28, fea:3, col:[255,255,255], pick:false, out:null };
+
+  function cutHex(c) {
+    var h = function (v) { v = Math.max(0, Math.min(255, Math.round(v))).toString(16); return v.length < 2 ? '0' + v : v; };
+    return '#' + h(c[0]) + h(c[1]) + h(c[2]);
+  }
+  function cutFromHex(s) {
+    return [parseInt(s.substr(1, 2), 16), parseInt(s.substr(3, 2), 16), parseInt(s.substr(5, 2), 16)];
+  }
+  function cutFit(im, max) {
+    var s = Math.min(max / im.width, max / im.height, 1);
+    return { w: Math.max(1, Math.round(im.width * s)), h: Math.max(1, Math.round(im.height * s)) };
+  }
+
+  // flood fill from the four edges by colour similarity
+  function cutMask(cv, tol, col) {
+    var w = cv.width, h = cv.height;
+    var d = cv.getContext('2d').getImageData(0, 0, w, h).data;
+    var m = new Uint8Array(w * h), stack = new Int32Array(w * h), sp = 0;
+    var tr = col[0], tg = col[1], tb = col[2], t = tol * tol * 3;
+    function ok(i) { var o = i * 4, dr = d[o] - tr, dg = d[o + 1] - tg, db = d[o + 2] - tb; return dr * dr + dg * dg + db * db <= t; }
+    function push(i) { if (!m[i] && ok(i)) { m[i] = 1; stack[sp++] = i; } }
+    var x, y, i;
+    for (x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (sp > 0) {
+      i = stack[--sp]; x = i % w; y = (i - x) / w;
+      if (x > 0) push(i - 1);
+      if (x < w - 1) push(i + 1);
+      if (y > 0) push(i - w);
+      if (y < h - 1) push(i + w);
+    }
+    return { mask: m, data: d, w: w, h: h };
+  }
+
+  function cutBlur(a, w, h, r) {
+    if (r < 1) return a;
+    var tmp = new Float32Array(w * h), out = new Float32Array(w * h), x, y, k, s, n, i;
+    for (y = 0; y < h; y++) {
+      for (x = 0; x < w; x++) {
+        s = 0; n = 0;
+        for (k = -r; k <= r; k++) { i = x + k; if (i >= 0 && i < w) { s += a[y * w + i]; n++; } }
+        tmp[y * w + x] = s / n;
+      }
+    }
+    for (x = 0; x < w; x++) {
+      for (y = 0; y < h; y++) {
+        s = 0; n = 0;
+        for (k = -r; k <= r; k++) { i = y + k; if (i >= 0 && i < h) { s += tmp[i * w + x]; n++; } }
+        out[y * w + x] = s / n;
+      }
+    }
+    return out;
+  }
+
+  function cutRender(cv, tol, fea, col) {
+    var r = cutMask(cv, tol, col), w = r.w, h = r.h, d = r.data, m = r.mask, i, x, y;
+    var a = new Float32Array(w * h);
+    for (i = 0; i < w * h; i++) a[i] = m[i] ? 0 : 255;
+    if (fea > 0) a = cutBlur(a, w, h, Math.round(fea));
+    var out = new Uint8ClampedArray(w * h * 4);
+    var lo = fea > 0 ? 22 : 0;   // pull the soft rim in a little so no light fringe survives
+    for (i = 0; i < w * h; i++) {
+      var al = a[i] > lo ? (a[i] - lo) * 255 / (255 - lo) : 0, o = i * 4;
+      out[o] = d[o]; out[o + 1] = d[o + 1]; out[o + 2] = d[o + 2]; out[o + 3] = al;
+    }
+    // de-fringe: pull the colour of soft edge pixels from solid neighbours
+    var edge = [];
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
+      i = y * w + x; al = a[i];
+      if (al > 8 && al < 248) edge.push(i);
+    }
+    for (var e = 0; e < edge.length; e++) {
+      i = edge[e]; x = i % w; y = (i - x) / w;
+      var sr = 0, sg = 0, sb = 0, n = 0;
+      for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+        var xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        var j = yy * w + xx;
+        if (a[j] > 250) { var jo = j * 4; sr += d[jo]; sg += d[jo + 1]; sb += d[jo + 2]; n++; }
+      }
+      if (n) { var oo = i * 4; out[oo] = sr / n; out[oo + 1] = sg / n; out[oo + 2] = sb / n; }
+    }
+    var c2 = blankCanvas(w, h);
+    c2.getContext('2d').putImageData(new ImageData(out, w, h), 0, 0);
+    return c2;
+  }
+
+  function cutChecker(g, w, h) {
+    var s = 10;
+    for (var y = 0; y < h; y += s) for (var x = 0; x < w; x += s) {
+      g.fillStyle = ((x / s + y / s) % 2) ? '#1a2030' : '#242c40';
+      g.fillRect(x, y, s, s);
+    }
+  }
+
+  function cutPreview() {
+    var pv = $('cutprev');
+    if (!CUT.work) return;
+    var g = pv.getContext('2d');
+    pv.width = CUT.work.width; pv.height = CUT.work.height;
+    g.clearRect(0, 0, pv.width, pv.height);
+    cutChecker(g, pv.width, pv.height);
+    CUT.out = cutRender(CUT.work, CUT.tol, CUT.fea, CUT.col);
+    g.drawImage(CUT.out, 0, 0);
+  }
+
+  var cutTimer = null;
+  function cutSoon() {
+    clearTimeout(cutTimer);
+    cutTimer = setTimeout(cutPreview, 40);
+  }
+
+  function cutAuto() {
+    if (!CUT.work) return;
+    var w = CUT.work.width, h = CUT.work.height;
+    var d = CUT.work.getContext('2d').getImageData(0, 0, w, h).data;
+    var rs = [], gs = [], bs = [], x, y, o;
+    function add(i) { o = i * 4; rs.push(d[o]); gs.push(d[o + 1]); bs.push(d[o + 2]); }
+    for (x = 0; x < w; x++) { add(x); add((h - 1) * w + x); }
+    for (y = 0; y < h; y++) { add(y * w); add(y * w + w - 1); }
+    function med(v) { v.sort(function (p, q) { return p - q; }); return v[v.length >> 1]; }
+    CUT.col = [med(rs), med(gs), med(bs)];
+    $('cutcol').value = cutHex(CUT.col);
+    cutPreview();
+  }
+
+  function cutStart(im) {
+    var fz = cutFit(im, 1600);
+    CUT.full = blankCanvas(fz.w, fz.h);
+    CUT.full.getContext('2d').drawImage(im, 0, 0, fz.w, fz.h);
+    var pz = cutFit(im, 300);
+    CUT.work = blankCanvas(pz.w, pz.h);
+    CUT.work.getContext('2d').drawImage(im, 0, 0, pz.w, pz.h);
+    $('cutwrap').classList.remove('hide');
+    cutAuto();
+  }
+
+  $('cutadd').addEventListener('click', function () { $('cutfile').click(); });
+  $('cutfile').addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (!f) return;
+    var url = URL.createObjectURL(f), im = new Image();
+    im.onload = function () {
+      URL.revokeObjectURL(url);
+      cutStart(im);
+      toast('دوس على الصورة لو عايز تختار لون تاني');
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); toast('الصورة مش مقروءة'); };
+    im.src = url;
+  });
+
+  $('cuttol').addEventListener('input', function () { CUT.tol = +this.value; $('cuttolv').textContent = this.value; cutSoon(); });
+  $('cutfea').addEventListener('input', function () { CUT.fea = +this.value; $('cutfeav').textContent = this.value; cutSoon(); });
+  $('cutcol').addEventListener('input', function () { CUT.col = cutFromHex(this.value); cutSoon(); });
+  $('cutauto').addEventListener('click', function () { cutAuto(); toast('اللون اتاخد من حواف الصورة'); });
+  $('cutpick').addEventListener('click', function () {
+    CUT.pick = !CUT.pick;
+    this.style.outline = CUT.pick ? '2px solid #4ea1ff' : '';
+    toast(CUT.pick ? 'دوس على الخلفية في الصورة' : 'اتلغى');
+  });
+  $('cutprev').addEventListener('click', function (e) {
+    if (!CUT.pick || !CUT.work) return;
+    var r = this.getBoundingClientRect();
+    var x = Math.round((e.clientX - r.left) * this.width / r.width);
+    var y = Math.round((e.clientY - r.top) * this.height / r.height);
+    x = Math.max(0, Math.min(this.width - 1, x)); y = Math.max(0, Math.min(this.height - 1, y));
+    var d = CUT.work.getContext('2d').getImageData(x, y, 1, 1).data;
+    CUT.col = [d[0], d[1], d[2]];
+    $('cutcol').value = cutHex(CUT.col);
+    CUT.pick = false; $('cutpick').style.outline = '';
+    cutPreview();
+    toast('اللون اتاخد');
+  });
+
+  function cutResult() {
+    return cutRender(CUT.full, CUT.tol, CUT.fea, CUT.col);
+  }
+  $('cutdl').addEventListener('click', function () {
+    if (!CUT.full) return;
+    var c = cutResult();
+    var a = document.createElement('a');
+    a.href = c.toDataURL('image/png');
+    a.download = 'cutout.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('الـ PNG اتنزّل');
+  });
+  $('cutuse').addEventListener('click', function () {
+    if (!CUT.full) return;
+    var cv = cutResult();
+    var t2 = blankCanvas(64, 64), g2 = t2.getContext('2d');
+    var sc = Math.min(64 / cv.width, 64 / cv.height);
+    g2.drawImage(cv, (64 - cv.width * sc) / 2, (64 - cv.height * sc) / 2, cv.width * sc, cv.height * sc);
+    st.ov.push({
+      cv: cv, thumb: t2.toDataURL(), cx: 227, cy: 227,
+      size: Math.min(300, Math.max(cv.width, cv.height)),
+      rot: false, driver: 'sec', dpu: 6, dir: 1, px: 0.5, py: 0.5
+    });
+    renderOvList(); redrawAll();
+    toast('اتضافت كلير فوق الوجهة');
+  });
+
+  // deep link: index.html#cut=<image url> opens the cutter with that image
+  if (location.hash.indexOf('#cut=') === 0) {
+    var cutSrc = decodeURIComponent(location.hash.slice(5));
+    var cutIm = new Image();
+    cutIm.onload = function () { cutStart(cutIm); setTimeout(function () { var el = $('sec-cut'); if (el) el.scrollIntoView({ block: 'start' }); }, 120); };
+    cutIm.src = cutSrc;
+  }
+
   /* ---------- boot ---------- */
   renderBG();
   draw();
@@ -2394,7 +2622,8 @@ var TPL_TITLE = "Mina Fam";
     projectObj: projectObject, loadObj: loadObject,
     glyphs: glyphSet, impRegen: impRegen,
     setTime: function (h, m, sec) { fixedTime = new Date(2026, 0, 1, h, m, sec || 0); draw(); },
-    live: function () { fixedTime = null; draw(); }
+    live: function () { fixedTime = null; draw(); },
+    cutLoadUrl: function (url, cb) { var im = new Image(); im.onload = function () { cutStart(im); if (cb) cb(); }; im.onerror = function () { toast('الصورة مش مقروءة'); }; im.src = url; }
   };
 })();
 </script>
