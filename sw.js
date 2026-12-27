@@ -1,5 +1,5 @@
 /* فيس واتش — offline shell */
-const CACHE = 'facewatch-v2.2';
+const CACHE = 'facewatch-v2.3';
 const ASSETS = [
   './',
   './index.html',
