@@ -57,7 +57,7 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 </style>
 </head>
 <body>
-<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.5</div></div></div>
+<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.6</div></div></div>
 <div class="layout"><div class="stagewrap"><div class="stagebox"><canvas id="stage" width="454" height="454"></canvas></div></div>
 
 <div class="panel">
@@ -119,6 +119,16 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
       <label class="tog"><input type="checkbox" id="abatt"> البطارية</label>
     </div>
     <div class="row"><label>لون النصوص</label><input type="color" id="adc" value="#ffffff"></div>
+  </div>
+
+  <div class="sec" id="sec-deco">
+    <div class="h">زينة متحركة</div>
+    <div class="row">
+      <button class="btn s" id="decostars" style="flex:1">نجوم</button>
+      <button class="btn s" id="decoglobe" style="flex:1">كورة أرضية</button>
+      <button class="btn s" id="decoclouds" style="flex:1">سحاب</button>
+    </div>
+    <div class="row" style="color:#7c8798;font-size:12px">كل واحدة بتتضاف في «صور فوق الوجهة» تحت، وتقدر تغيّر مكانها وحجمها وسرعتها من هناك. الحركة بتتكتب في الملف نفسه.</div>
   </div>
 
   <div class="sec" id="sec-spin">
@@ -212,8 +222,12 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
     </div>
     <div class="row"><label>الخط</label>
       <div class="seg" id="seg-font" style="flex:1;margin:0">
-        <button data-v="bold" class="on">عريض</button><button data-v="sans">عادي</button><button data-v="thin">رفيع</button><button data-v="serif">سيريف</button><button data-v="mono">مونو</button><button data-v="impact">امباكت</button>
+        <button data-v="bold" class="on">عريض</button><button data-v="sans">عادي</button><button data-v="thin">رفيع</button><button data-v="light">خفيف</button><button data-v="serif">سيريف</button><button data-v="serifb">سيريف عريض</button><button data-v="mono">مونو</button><button data-v="impact">امباكت</button><button data-v="italic">مايل</button><button data-v="wide">مضغوط</button>
       </div>
+    </div>
+    <div class="row"><label class="tog"><input type="checkbox" id="temb"> حروف بارزة</label>
+      <label>بروزها</label><input type="range" id="tembd" min="0" max="100" value="45"><span class="val" id="tembdv">45</span>
+      <label class="tog"><input type="checkbox" id="tembsh" checked> ظل</label>
     </div>
     <div class="row"><label>الحجم</label><input type="range" id="tsize" min="60" max="180" value="132"><span class="val" id="tsizev">132</span></div>
     <div class="row"><label>حجم الدقايق</label><input type="range" id="msize" min="40" max="180" value="132"><span class="val" id="msizev">132</span></div>
@@ -223,6 +237,20 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
       <label class="tog"><input type="checkbox" id="dot"> نقطة الثواني</label>
       <input type="color" id="dotc" value="#ff3b30">
     </div>
+  </div>
+
+  <div class="sec hide" id="sec-ddata">
+    <div class="h">بيانات على الوجهة</div>
+    <div class="row">
+      <label class="tog"><input type="checkbox" id="dsteps"> الخطوات</label>
+      <label class="tog"><input type="checkbox" id="dheart"> النبض</label>
+      <label class="tog"><input type="checkbox" id="dbatt"> البطارية</label>
+    </div>
+    <div class="row"><label>حجمها</label><input type="range" id="ddsize" min="14" max="60" value="26"><span class="val" id="ddsizev">26</span>
+      <label>لونها</label><input type="color" id="ddcolor" value="#ffffff"></div>
+    <div class="row"><label>أفقي</label><input type="range" id="ddx" min="0" max="454" value="227"><span class="val" id="ddxv">227</span></div>
+    <div class="row"><label>رأسي</label><input type="range" id="ddy" min="0" max="454" value="392"><span class="val" id="ddyv">400</span></div>
+    <div class="row" style="color:#7c8798;font-size:12px">القيم دي بتيجي من الساعة نفسها. حطها تحت الوقت أو فوق، والساعة بتحدّثها لوحدها.</div>
   </div>
 
   <div class="sec" id="sec-text">
@@ -602,7 +630,11 @@ var TPL_TITLE = "Mina Fam";
     thin:   { s: '"Segoe UI","Helvetica Neue",Arial,sans-serif', w: 200 },
     serif:  { s: 'Georgia,"Times New Roman",serif', w: 700 },
     mono:   { s: '"Courier New",Courier,monospace', w: 700 },
-    impact: { s: 'Impact,"Arial Narrow",Haettenschweiler,sans-serif', w: 400 }
+    impact: { s: 'Impact,"Arial Narrow",Haettenschweiler,sans-serif', w: 400 },
+    light:  { s: 'Roboto,"Helvetica Neue",Arial,sans-serif', w: 300 },
+    italic: { s: 'Roboto,"Helvetica Neue",Arial,sans-serif', w: 700, st: 'italic' },
+    serifb: { s: '"Noto Serif",Georgia,"Times New Roman",serif', w: 900 },
+    wide:   { s: '"Roboto Condensed","Arial Narrow",Arial,sans-serif', w: 800, sp: 3 }
   };
 
   var st = {
@@ -613,7 +645,9 @@ var TPL_TITLE = "Mina Fam";
           num: 'off', numSize: 24, numColor: '#ffffff', numFont: 'bold', numR: 178 },
     time: { font: 'bold', hSize: 132, mSize: 132, hColor: '#ff3b30', mColor: '#ffffff',
             layout: 'stack', hx: 0, hy: 0, mx: 0, my: 0,
-            colon: false, dot: false, dotColor: '#ff3b30', locked: null, mFree: false },
+            colon: false, dot: false, dotColor: '#ff3b30', locked: null, mFree: false,
+            emb: 0, embShadow: true },
+    dig: { steps: false, heart: false, batt: false, size: 26, color: '#ffffff', x: 227, y: 392 },
     text: { str: '', size: 30, color: '#ffffff', x: 227, y: 396, font: 'sans', rot: 0, curve: 0 },
     layers: [],          /* imported non-editable layers: {cv,x,y} */
     mode: 'digital',
@@ -630,23 +664,62 @@ var TPL_TITLE = "Mina Fam";
 
   /* ---------- glyph rendering ---------- */
   var glyphCache = {};
-  function glyphSet(font, size, color) {
-    var key = font + '|' + size + '|' + color;
+  function glyphCss(F, size) { return (F.st ? F.st + ' ' : '') + F.w + ' ' + size + 'px ' + F.s; }
+
+  function shadeHex(col, k) {
+    var h = String(col || '#ffffff').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var r = Math.round((parseInt(h.slice(0, 2), 16) || 0) * k);
+    var g2 = Math.round((parseInt(h.slice(2, 4), 16) || 0) * k);
+    var b2 = Math.round((parseInt(h.slice(4, 6), 16) || 0) * k);
+    function hx(v) { v = Math.max(0, Math.min(255, v)).toString(16); return v.length < 2 ? '0' + v : v; }
+    return '#' + hx(r) + hx(g2) + hx(b2);
+  }
+
+  /* emb = extrusion strength 0..100, sh = drop shadow. Both baked into the glyph image,
+     so what he sees here is what the exported watch face carries. */
+  function glyphSet(font, size, color, emb, sh) {
+    emb = Math.max(0, Math.min(100, emb || 0));
+    sh = sh !== false;
+    var key = font + '|' + size + '|' + color + '|' + emb + '|' + (sh ? 1 : 0);
     if (glyphCache[key]) return glyphCache[key];
     var F = FONTS[font] || FONTS.bold;
     var m = document.createElement('canvas').getContext('2d');
-    m.font = F.w + ' ' + size + 'px ' + F.s;
+    m.font = glyphCss(F, size);
     var wmax = 0;
     for (var d = 0; d < 10; d++) wmax = Math.max(wmax, m.measureText(String(d)).width);
-    var W = Math.ceil(wmax) + 2, H = Math.ceil(size * 1.36);
+    var dep = emb > 0 ? Math.max(1, Math.round(size * emb / 100 * 0.11)) : 0;
+    var shp = (sh && emb > 0) ? Math.round(size * 0.07) : 0;
+    var pad = dep + shp;   /* 0 when the effect is off, so existing faces keep their exact size */
+    var W = Math.ceil(wmax) + 2 + pad, H = Math.ceil(size * 1.36) + pad;
+    var dark = shadeHex(color, 0.42), deep = shadeHex(color, 0.24);
     var out = [];
     for (d = 0; d < 10; d++) {
       var cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
       var g = cv.getContext('2d');
-      g.font = m.font; g.fillStyle = color;
+      g.font = m.font;
       g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      g.fillText(String(d), W / 2, H / 2 + size * 0.355);
+      var cx = W / 2, cy = H / 2 + size * 0.355;
+      if (dep > 0) {
+        /* extrusion: the same digit stepped down-right, darkest at the back */
+        for (var k = dep; k >= 1; k--) {
+          g.fillStyle = (k > dep * 0.6) ? deep : dark;
+          g.fillText(String(d), cx + k * 0.62, cy + k);
+        }
+        if (shp > 0) {
+          g.save();
+          g.shadowColor = 'rgba(0,0,0,0.5)';
+          g.shadowBlur = shp;
+          g.shadowOffsetX = Math.round(dep * 0.7);
+          g.shadowOffsetY = Math.round(dep * 0.9);
+          g.fillStyle = dark;
+          g.fillText(String(d), cx, cy);
+          g.restore();
+        }
+      }
+      g.fillStyle = color;
+      g.fillText(String(d), cx, cy);
       out.push(cv);
     }
     var res = { w: W, h: H, set: out };
@@ -660,8 +733,8 @@ var TPL_TITLE = "Mina Fam";
       return { h: { w: t.locked.hw, h: t.locked.hh, set: t.locked.h },
                m: { w: t.locked.mw, h: t.locked.mh, set: t.locked.m } };
     }
-    return { h: glyphSet(t.font, t.hSize, t.hColor),
-             m: glyphSet(t.font, t.mSize, t.mColor) };
+    return { h: glyphSet(t.font, t.hSize, t.hColor, t.emb, t.embShadow),
+             m: glyphSet(t.font, t.mSize, t.mColor, t.emb, t.embShadow) };
   }
 
   /* ---------- layout ---------- */
@@ -844,6 +917,42 @@ var TPL_TITLE = "Mina Fam";
              y: Math.round(CY - h / 2) };
   }
 
+  /* ---------- digital extras: steps / heart / battery ---------- */
+  function digitalItems() {
+    var d = st.dig, items = [];
+    if (d.steps) items.push({ k: 'steps', code: 0, txt: '7456' });
+    if (d.heart) items.push({ k: 'heart', code: 2, txt: '72' });
+    if (d.batt) items.push({ k: 'batt', code: 9, txt: '86%' });
+    return items;
+  }
+  function digitalDataLayout() {
+    var d = st.dig, items = digitalItems(), out = [];
+    if (!items.length) return out;
+    var F = FONTS[st.time.font] || FONTS.bold;
+    var m = document.createElement('canvas').getContext('2d');
+    m.font = glyphCss(F, d.size);
+    var gap = Math.round(d.size * 0.6);
+    var ws = items.map(function (it) { return Math.ceil(m.measureText(it.txt).width) + 2; });
+    var total = ws.reduce(function (a, b) { return a + b; }, 0) + gap * (items.length - 1);
+    var x = Math.round(d.x - total / 2), h = Math.round(d.size * 1.3);
+    items.forEach(function (it, i) {
+      out.push({ k: it.k, code: it.code, txt: it.txt, x: x, y: Math.round(d.y - h / 2), w: ws[i], h: h });
+      x += ws[i] + gap;
+    });
+    return out;
+  }
+  function drawDigitalData(g) {
+    var rows = digitalDataLayout();
+    if (!rows.length) return;
+    var F = FONTS[st.time.font] || FONTS.bold;
+    g.save();
+    g.font = glyphCss(F, st.dig.size);
+    g.fillStyle = st.dig.color;
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    rows.forEach(function (r) { g.fillText(r.txt, r.x, r.y + r.h / 2); });
+    g.restore();
+  }
+
   /* ---------- drawing ---------- */
   var stage = document.getElementById('stage');
   var ctx = stage.getContext('2d');
@@ -867,6 +976,7 @@ var TPL_TITLE = "Mina Fam";
       g.fillStyle = t.dotColor;
       g.beginPath(); g.arc(CX + Math.cos(th) * R, CY + Math.sin(th) * R, r, 0, 6.2832); g.fill();
     }
+    drawDigitalData(g);
     if (t.colon) { var c = colonCanvas(L); g.drawImage(c.cv, c.x, c.y); }
     var tx = textCanvas();
     if (tx) g.drawImage(tx, Math.round(st.text.x - tx.width / 2), Math.round(st.text.y - tx.height / 2));
@@ -1523,6 +1633,8 @@ var TPL_TITLE = "Mina Fam";
   }
 
   function drawOverlays(g, time) {
+    g.save();
+    g.beginPath(); g.arc(CX, CY, CX - 1, 0, Math.PI * 2); g.clip();
     for (var i = 0; i < st.ov.length; i++) {
       var L = st.ov[i], Gm = ovGeom(L);
       if (!Gm) continue;
@@ -1536,15 +1648,20 @@ var TPL_TITLE = "Mina Fam";
         g.drawImage(L.cv, Math.round(L.cx - Gm.w / 2), Math.round(L.cy - Gm.h / 2), Gm.w, Gm.h);
       }
     }
+    g.restore();
   }
 
   function ovElement(L, id) {
     var Gm = ovGeom(L);
     if (L.rot) {
+      /* the element rotates about its box centre, so the box has to stay centred on the
+         sprite's pivot while its origin stays on-screen (the writer cannot encode a negative one) */
+      var x0 = Math.max(0, L.cx - Gm.R), y0 = Math.max(0, L.cy - Gm.R);
+      var bw = 2 * (L.cx - x0), bh = 2 * (L.cy - y0);
       return HWT.pbWrite([
         [1, 0, 1], [3, 2, HWT.pbWrite([
           [1, 2, HWT.strBytes(id)],
-          [2, 0, L.cx - Gm.R], [3, 0, L.cy - Gm.R], [4, 0, Gm.R * 2], [5, 0, Gm.R * 2],
+          [2, 0, x0], [3, 0, y0], [4, 0, bw], [5, 0, bh],
           [6, 0, Gm.px], [7, 0, Gm.py],
           [8, 5, f32(0)], [9, 5, f32(ovEnd(L))], [10, 0, SPIN_CODE[L.driver]]
         ])]
@@ -1710,6 +1827,23 @@ var TPL_TITLE = "Mina Fam";
       blobs.push(encodeCanvas(e.cv));
       addType0(tree, id, e.x, e.y, asciiTitle);
     });
+
+    /* steps / heart / battery as live text elements: the same element the analog builder
+       already ships (value 0 = steps, 2 = heart, 9 = battery, font 134) */
+    var dRows = digitalDataLayout();
+    if (dRows.length) {
+      var dc = hexRgb(st.dig.color);
+      dRows.forEach(function (r) {
+        var body = HWT.pbWrite([
+          [1, 0, r.x], [2, 0, r.y], [3, 0, r.w], [4, 0, r.h],
+          [5, 0, dc.r], [6, 0, dc.g], [7, 0, dc.b],
+          [8, 0, r.code], [9, 0, 0], [10, 0, 1], [11, 0, 134], [12, 0, 255]
+        ]);
+        tree.push([1, 2, HWT.pbWrite([[1, 0, 3], [5, 2, body]])],
+                  [2, 2, HWT.strBytes(asciiTitle)],
+                  [3, 2, HWT.strBytes('Mina Fam')]);
+      });
+    }
 
     if (st.ov.length) {
       var ovBytes = [];
@@ -2412,6 +2546,7 @@ var TPL_TITLE = "Mina Fam";
     $('sec-analog').classList.toggle('hide', isImp || st.mode !== 'analog');
     $('sec-data').classList.toggle('hide', isImp || st.mode !== 'analog');
     $('sec-time').classList.toggle('hide', isImp || st.mode === 'analog');
+    $('sec-ddata').classList.toggle('hide', isImp || st.mode === 'analog');
     $('sec-text').classList.toggle('hide', isImp || st.mode === 'analog');
     $('row-ring').classList.toggle('hide', isImp || st.mode === 'analog');
     if (isImp) renderImpList();
@@ -2442,6 +2577,10 @@ var TPL_TITLE = "Mina Fam";
     markersVis();
     segSet('seg-lay', st.time.layout === 'custom' ? 'stack' : st.time.layout);
     segSet('seg-font', st.time.font);
+    $('temb').checked = (st.time.emb || 0) > 0;
+    $('tembd').value = st.time.emb || 45; $('tembdv').textContent = st.time.emb || 45;
+    $('tembsh').checked = st.time.embShadow !== false;
+    digUI();
     $('tsize').value = st.time.hSize; $('tsizev').textContent = st.time.hSize;
     $('hc').value = st.time.hColor; $('mc').value = st.time.mColor;
     $('colon').checked = st.time.colon; $('dot').checked = st.time.dot; $('dotc').value = st.time.dotColor;
@@ -2501,14 +2640,14 @@ var TPL_TITLE = "Mina Fam";
     var h = '<div class="ovcard" data-i="' + idx + '" style="border-top:1px solid #1b2130;padding-top:8px;margin-top:8px">';
     h += '<div class="row"><img src="' + (L.thumb || '') + '" style="width:38px;height:38px;border-radius:8px;background:#0c0f16;object-fit:contain">'
       + '<b style="flex:1">' + (L.label ? L.label : 'صورة ' + (idx + 1)) + '</b><button class="btn s" data-act="del" style="padding:6px 12px">حذف</button></div>';
-    h += '<div class="row"><label>الحجم</label><input type="range" data-k="size" min="30" max="454" value="' + L.size + '"><span class="val">' + L.size + '</span></div>';
+    h += '<div class="row"><label>الحجم</label><input type="range" data-k="size" min="30" max="900" value="' + L.size + '"><span class="val">' + L.size + '</span></div>';
     h += '<div class="row"><label>أفقي</label><input type="range" data-k="cx" min="0" max="454" value="' + L.cx + '"><span class="val">' + L.cx + '</span>'
       + '<label>رأسي</label><input type="range" data-k="cy" min="0" max="454" value="' + L.cy + '"><span class="val">' + L.cy + '</span></div>';
     h += '<div class="row"><label>النمط</label>' + seg('rot', [['0', 'ثابتة'], ['1', 'بتلف']], L.rot ? '1' : '0') + '</div>';
     if (L.rot) {
       h += '<div class="row"><label>بتلف مع</label>' + seg('driver', [['sec', 'الثواني'], ['min', 'الدقايق'], ['hour12', 'الساعات ١٢'], ['hour24', 'الساعات ٢٤'], ['steps', 'الخطوات'], ['battery', 'البطارية']], L.driver) + '</div>';
       if (L.driver !== 'steps' && L.driver !== 'battery') {
-        h += '<div class="row"><label>درجة لكل وحدة</label><input type="range" data-k="dpu" min="1" max="30" value="' + L.dpu + '"><span class="val">' + L.dpu + '</span></div>';
+        h += '<div class="row"><label>درجة لكل وحدة</label><input type="range" data-k="dpu" min="0.1" max="30" step="0.1" value="' + L.dpu + '"><span class="val">' + L.dpu + '</span></div>';
       }
       h += '<div class="row"><label>الاتجاه</label>' + seg('dir', [['1', 'مع'], ['-1', 'عكس']], L.dir) + '</div>';
       h += '<div class="row"><label>الدوران</label>' + seg('mode', [['pivot', 'حول نقطة'], ['spin', 'حول نفسها']], L.mode || 'pivot') + '</div>';
@@ -2518,6 +2657,107 @@ var TPL_TITLE = "Mina Fam";
       }
     }
     return h + '</div>';
+  }
+
+  /* ---------- animated decorations: stars, globe, clouds ---------- */
+  function decoCanvas(kind) {
+    if (kind === 'globe') {
+      var g3 = blankCanvas(300, 300), c3 = g3.getContext('2d');
+      var grd = c3.createRadialGradient(112, 104, 18, 150, 150, 150);
+      grd.addColorStop(0, '#5fb4e8'); grd.addColorStop(0.55, '#2a6ea8'); grd.addColorStop(1, '#0d2b45');
+      c3.beginPath(); c3.arc(150, 150, 148, 0, 6.2832); c3.fillStyle = grd; c3.fill();
+      c3.save(); c3.clip();
+      var land = [[60, 96, 46, 30], [96, 150, 34, 52], [150, 74, 60, 34], [196, 130, 40, 46], [120, 210, 70, 34], [30, 190, 34, 28]];
+      land.forEach(function (b) {
+        c3.beginPath();
+        c3.ellipse(b[0], b[1], b[2], b[3], 0.3, 0, 6.2832);
+        c3.fillStyle = 'rgba(96,166,96,0.92)'; c3.fill();
+      });
+      c3.restore();
+      c3.beginPath(); c3.arc(150, 150, 147, 0, 6.2832);
+      c3.strokeStyle = 'rgba(190,225,255,0.55)'; c3.lineWidth = 3; c3.stroke();
+      var hl = c3.createRadialGradient(100, 92, 4, 100, 92, 92);
+      hl.addColorStop(0, 'rgba(255,255,255,0.5)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+      c3.beginPath(); c3.arc(150, 150, 148, 0, 6.2832); c3.fillStyle = hl; c3.fill();
+      return g3;
+    }
+    if (kind !== 'clouds') {
+      var D2 = 400, cvS = blankCanvas(D2, D2), gS = cvS.getContext('2d');
+      var seed2 = 21;
+      function rnd2() { seed2 = (seed2 * 1103515245 + 12345) & 0x7fffffff; return seed2 / 0x7fffffff; }
+      for (var i = 0; i < 110; i++) {
+        var ang = rnd2() * 6.2832, rad = Math.sqrt(rnd2()) * (D2 / 2 - 6);
+        var x = D2 / 2 + Math.cos(ang) * rad, y = D2 / 2 + Math.sin(ang) * rad;
+        var r = 0.7 + rnd2() * 1.9, a2 = 0.4 + rnd2() * 0.55;
+        gS.beginPath(); gS.arc(x, y, r, 0, 6.2832);
+        gS.fillStyle = 'rgba(255,255,255,' + a2.toFixed(2) + ')'; gS.fill();
+        if (rnd2() > 0.9) {
+          gS.strokeStyle = 'rgba(255,255,255,' + (a2 * 0.65).toFixed(2) + ')';
+          gS.lineWidth = 1;
+          gS.beginPath(); gS.moveTo(x - r * 4.5, y); gS.lineTo(x + r * 4.5, y);
+          gS.moveTo(x, y - r * 4.5); gS.lineTo(x, y + r * 4.5); gS.stroke();
+        }
+      }
+      return cvS;
+    }
+    var W2 = 380, H2 = 130;
+    var cv = blankCanvas(W2, H2), g = cv.getContext('2d');
+    if (kind === 'clouds') {
+      function puff(cx, cy, r, a) {
+        var rg = g.createRadialGradient(cx, cy, r * 0.15, cx, cy, r);
+        rg.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+        rg.addColorStop(0.55, 'rgba(226,238,252,' + (a * 0.55) + ')');
+        rg.addColorStop(1, 'rgba(210,226,246,0)');
+        g.beginPath(); g.arc(cx, cy, r, 0, 6.2832); g.fillStyle = rg; g.fill();
+      }
+      var seed = 7;
+      function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+      for (var c = 0; c < 6; c++) {
+        var bx = 40 + c * 60 + rnd() * 14, by = 46 + rnd() * 40, br = 26 + rnd() * 14;
+        puff(bx, by, br, 0.85);
+        puff(bx + br * 0.7, by + 6, br * 0.8, 0.8);
+        puff(bx - br * 0.7, by + 8, br * 0.7, 0.75);
+        puff(bx + 6, by - br * 0.5, br * 0.65, 0.7);
+      }
+      /* soft fade at the ends and top/bottom so no hard edge reaches the black corner */
+      g.globalCompositeOperation = 'destination-in';
+      var fg = g.createLinearGradient(0, 0, W2, 0);
+      fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(0.16, 'rgba(0,0,0,1)');
+      fg.addColorStop(0.84, 'rgba(0,0,0,1)'); fg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = fg; g.fillRect(0, 0, W2, H2);
+      var vg = g.createLinearGradient(0, 0, 0, H2);
+      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.28, 'rgba(0,0,0,1)');
+      vg.addColorStop(0.78, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = vg; g.fillRect(0, 0, W2, H2);
+      g.globalCompositeOperation = 'source-over';
+      return cv;
+    }
+    return cv;
+  }
+
+  function decoThumb(cv) {
+    var t2 = blankCanvas(64, 64), g2 = t2.getContext('2d');
+    var sc = Math.min(64 / cv.width, 64 / cv.height);
+    g2.drawImage(cv, (64 - cv.width * sc) / 2, (64 - cv.height * sc) / 2, cv.width * sc, cv.height * sc);
+    return t2.toDataURL();
+  }
+
+  function addDeco(kind) {
+    var cv = decoCanvas(kind), L;
+    if (kind === 'globe') {
+      L = { cv: cv, cx: 322, cy: 110, size: 140, rot: true, mode: 'spin', px: 0.5, py: 0.5,
+            driver: 'min', dpu: 6, dir: 1, label: 'كورة أرضية' };
+    } else if (kind === 'clouds') {
+      L = { cv: cv, cx: 78, cy: 316, size: 320, rot: true, mode: 'pivot', px: 0.03, py: 0.5,
+            driver: 'hour24', dpu: 0.5, dir: -1, label: 'سحاب' };
+    } else {
+      L = { cv: cv, cx: 227, cy: 160, size: 296, rot: true, mode: 'spin', px: 0.5, py: 0.5,
+            driver: 'hour24', dpu: 15, dir: 1, label: 'نجوم' };
+    }
+    L.thumb = decoThumb(cv);
+    st.ov.push(L);
+    renderOvList(); redrawAll();
+    toast('اتضافت - غيّر مكانها وحجمها وسرعتها من تحت');
   }
 
   function renderOvList() {
@@ -2574,6 +2814,10 @@ var TPL_TITLE = "Mina Fam";
     }
     renderOvList(); redrawAll();
   });
+
+  $('decostars').addEventListener('click', function () { addDeco('stars'); });
+  $('decoglobe').addEventListener('click', function () { addDeco('globe'); });
+  $('decoclouds').addEventListener('click', function () { addDeco('clouds'); });
 
   $('ovadd').addEventListener('click', function () { $('ovfile').click(); });
   $('ovfile').addEventListener('change', function () {
@@ -2665,6 +2909,35 @@ var TPL_TITLE = "Mina Fam";
   });
   $('numc').addEventListener('input', function () { st.bg.numColor = this.value; redrawAll(); });
   $('numr').addEventListener('input', function () { st.bg.numR = +this.value; redrawAll(); });
+  $('temb').addEventListener('change', function () {
+    st.time.emb = this.checked ? (+$('tembd').value || 45) : 0;
+    $('tembdv').textContent = $('tembd').value;
+    redrawAll();
+  });
+  $('tembd').addEventListener('input', function () {
+    $('tembdv').textContent = this.value;
+    st.time.emb = +this.value;
+    $('temb').checked = +this.value > 0;
+    redrawAll();
+  });
+  $('tembsh').addEventListener('change', function () { st.time.embShadow = this.checked; redrawAll(); });
+
+  function digUI() {
+    $('dsteps').checked = st.dig.steps; $('dheart').checked = st.dig.heart; $('dbatt').checked = st.dig.batt;
+    $('ddsize').value = st.dig.size; $('ddsizev').textContent = st.dig.size;
+    $('ddcolor').value = st.dig.color;
+    $('ddx').value = st.dig.x; $('ddxv').textContent = st.dig.x;
+    $('ddy').value = st.dig.y; $('ddyv').textContent = st.dig.y;
+  }
+  ['dsteps:steps', 'dheart:heart', 'dbatt:batt'].forEach(function (pair) {
+    var a = pair.split(':');
+    $(a[0]).addEventListener('change', function () { st.dig[a[1]] = this.checked; redrawAll(); });
+  });
+  $('ddsize').addEventListener('input', function () { st.dig.size = +this.value; $('ddsizev').textContent = this.value; redrawAll(); });
+  $('ddcolor').addEventListener('input', function () { st.dig.color = this.value; redrawAll(); });
+  $('ddx').addEventListener('input', function () { st.dig.x = +this.value; $('ddxv').textContent = this.value; redrawAll(); });
+  $('ddy').addEventListener('input', function () { st.dig.y = +this.value; $('ddyv').textContent = this.value; redrawAll(); });
+
   $('tsize').addEventListener('input', function () {
     unlock();
     st.time.hSize = +this.value;
