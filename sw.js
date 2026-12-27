@@ -1,5 +1,5 @@
 /* فيس واتش — offline shell */
-const CACHE = 'facewatch-v1.9';
+const CACHE = 'facewatch-v2.0';
 const ASSETS = [
   './',
   './index.html',
@@ -32,18 +32,31 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
+  const isDoc = req.mode === 'navigate' ||
+                url.pathname.endsWith('/') ||
+                url.pathname.endsWith('/index.html');
+
+  if (isDoc) {
+    /* network first: a new build reaches the phone on the first load */
+    e.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match('./index.html', { ignoreSearch: true }).then((hit) => hit || caches.match('./')))
+    );
+    return;
+  }
+
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => {
-      if (hit) {
-        fetch(req).then((res) => {
-          if (res && res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
-        }).catch(() => {});
-        return hit;
-      }
+      if (hit) return hit;
       return fetch(req).then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
         }
         return res;
       }).catch(() => caches.match('./index.html'));
