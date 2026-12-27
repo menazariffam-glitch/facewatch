@@ -57,7 +57,7 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 </style>
 </head>
 <body>
-<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v1.8</div></div></div>
+<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v1.9</div></div></div>
 <div class="layout"><div class="stagewrap"><div class="stagebox"><canvas id="stage" width="454" height="454"></canvas></div></div>
 
 <div class="panel">
@@ -1224,13 +1224,17 @@ var TPL_TITLE = "Mina Fam";
   var SPIN_UNITS = { sec: 60, min: 60, hour12: 12, hour24: 24, steps: 1, battery: 1 };
   var SPIN_CODE = { sec: 154, min: 153, hour12: 150, hour24: 151, steps: 161, battery: 163 };
 
+  /* rotation centre: 'spin' = the image's own centre, anything else = the chosen pivot */
+  function ovPivot(L) { return (L.mode === 'spin') ? [0.5, 0.5] : [L.px, L.py]; }
+
   function ovGeom(L) {
     if (!L.cv) return null;
     var iw = L.cv.width, ih = L.cv.height;
     var sc = Math.min(1, L.size / Math.max(iw, ih));
     var w = Math.max(1, Math.round(iw * sc)), h = Math.max(1, Math.round(ih * sc));
-    var px = Math.max(0, Math.min(w, Math.round(w * L.px)));
-    var py = Math.max(0, Math.min(h, Math.round(h * L.py)));
+    var pv = ovPivot(L);
+    var px = Math.max(0, Math.min(w, Math.round(w * pv[0])));
+    var py = Math.max(0, Math.min(h, Math.round(h * pv[1])));
     var dx = Math.max(px, w - px), dy = Math.max(py, h - py);
     var R = Math.max(8, Math.ceil(Math.sqrt(dx * dx + dy * dy)));
     return { w: w, h: h, px: px, py: py, R: R };
@@ -1670,8 +1674,11 @@ var TPL_TITLE = "Mina Fam";
     var ang = (L.rot ? ovAngle(L, time) : 0) * Math.PI / 180;
     if (L.rect) {
       var w2 = L.size, h2 = L.size * (L.asp || 1), k = w2 / L.rect.w;
+      var spin = L.mode === 'spin';
+      var pxI = spin ? L.cv.width * k / 2 : L.rect.px * k;
+      var pyI = spin ? L.cv.height * k / 2 : L.rect.py * k;
       g.save(); g.translate(L.cx, L.cy); g.rotate(ang);
-      g.drawImage(L.cv, -L.rect.px * k, -L.rect.py * k, L.cv.width * k, L.cv.height * k);
+      g.drawImage(L.cv, -pxI, -pyI, L.cv.width * k, L.cv.height * k);
       g.restore();
       return;
     }
@@ -1929,7 +1936,8 @@ var TPL_TITLE = "Mina Fam";
           [1, 2, HWT.strBytes(imgId)],
           [2, 0, xR], [3, 0, yR],
           [4, 0, wR], [5, 0, hR],
-          [6, 0, Math.round(R.px * kR)], [7, 0, Math.round(R.py * kR)],
+          [6, 0, Math.round(L.mode === 'spin' ? L.cv.width * kR / 2 : R.px * kR)],
+          [7, 0, Math.round(L.mode === 'spin' ? L.cv.height * kR / 2 : R.py * kR)],
           [8, 5, f32(a0)], [9, 5, f32(a1)],
           [10, 0, codeOut]
         ]);
@@ -2054,7 +2062,7 @@ var TPL_TITLE = "Mina Fam";
       },
       ov: st.ov.map(function (L) {
         return { cx: L.cx, cy: L.cy, size: L.size, rot: L.rot, driver: L.driver, dpu: L.dpu,
-                 dir: L.dir, px: L.px, py: L.py, img: L.cv ? L.cv.toDataURL() : null };
+                 dir: L.dir, px: L.px, py: L.py, mode: L.mode || 'pivot', img: L.cv ? L.cv.toDataURL() : null };
       })
     };
     if (st.bg.photo) {
@@ -2100,7 +2108,7 @@ var TPL_TITLE = "Mina Fam";
     for (var oi3 = 0; oi3 < ovs.length; oi3++) {
       var L3 = ovs[oi3];
       st.ov.push({ cx: L3.cx, cy: L3.cy, size: L3.size, rot: !!L3.rot, driver: L3.driver || 'sec',
-                   dpu: L3.dpu || 6, dir: L3.dir || 1, px: L3.px, py: L3.py,
+                   dpu: L3.dpu || 6, dir: L3.dir || 1, px: L3.px, py: L3.py, mode: L3.mode || 'pivot',
                    cv: L3.img ? canvasFromEl(await imgFromURL(L3.img)) : null, thumb: L3.img || '' });
     }
     if (o.analog) {
@@ -2229,7 +2237,8 @@ var TPL_TITLE = "Mina Fam";
         h += '<div class="row"><label>درجة لكل وحدة</label><input type="range" data-k="dpu" min="1" max="30" value="' + L.dpu + '"><span class="val">' + L.dpu + '</span></div>';
       }
       h += '<div class="row"><label>الاتجاه</label>' + seg('dir', [['1', 'مع'], ['-1', 'عكس']], L.dir) + '</div>';
-      if (!L.keep) {
+      h += '<div class="row"><label>الدوران</label>' + seg('mode', [['pivot', 'حول نقطة'], ['spin', 'حول نفسها']], L.mode || 'pivot') + '</div>';
+      if (!L.keep && (L.mode || 'pivot') === 'pivot') {
         h += '<div class="row"><label>نقطة الدوران أفقي</label><input type="range" data-k="px" min="0" max="100" value="' + Math.round(L.px * 100) + '"><span class="val">' + Math.round(L.px * 100) + '</span>'
           + '<label>رأسي</label><input type="range" data-k="py" min="0" max="100" value="' + Math.round(L.py * 100) + '"><span class="val">' + Math.round(L.py * 100) + '</span></div>';
       }
@@ -2274,6 +2283,7 @@ var TPL_TITLE = "Mina Fam";
     var key = seg.getAttribute('data-seg');
     var v = b.getAttribute('data-v');
     if (key === 'rot') L.rot = v === '1';
+    else if (key === 'mode') L.mode = v;
     else if (key === 'dir') L.dir = +v;
     else if (key === 'driver') {
       L.driver = v;
@@ -2299,7 +2309,7 @@ var TPL_TITLE = "Mina Fam";
         st.ov.push({
           cv: cv, thumb: t2.toDataURL(), cx: 227, cy: 227,
           size: Math.min(300, Math.max(im.width, im.height)),
-          rot: false, driver: 'sec', dpu: 6, dir: 1, px: 0.5, py: 0.5
+          rot: false, driver: 'sec', dpu: 6, dir: 1, px: 0.5, py: 0.5, mode: 'pivot'
         });
         renderOvList(); redrawAll();
         toast('الصورة اتضافت');
@@ -2716,7 +2726,7 @@ var TPL_TITLE = "Mina Fam";
     st.ov.push({
       cv: cv, thumb: t2.toDataURL(), cx: 227, cy: 227,
       size: Math.min(300, Math.max(cv.width, cv.height)),
-      rot: false, driver: 'sec', dpu: 6, dir: 1, px: 0.5, py: 0.5
+      rot: false, driver: 'sec', dpu: 6, dir: 1, px: 0.5, py: 0.5, mode: 'pivot'
     });
     renderOvList(); redrawAll();
     toast('اتضافت كلير فوق الوجهة');
