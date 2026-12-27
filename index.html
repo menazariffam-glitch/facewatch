@@ -57,7 +57,7 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 </style>
 </head>
 <body>
-<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.1</div></div></div>
+<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.2</div></div></div>
 <div class="layout"><div class="stagewrap"><div class="stagebox"><canvas id="stage" width="454" height="454"></canvas></div></div>
 
 <div class="panel">
@@ -869,13 +869,14 @@ var TPL_TITLE = "Mina Fam";
     var d = g.getImageData(0, 0, S, S);
     var blob = HWT.encodeImage(S, S, d.data);
     if (blob.length > BG_CAP) {
-      var steps = [8, 12, 16, 24, 32, 48, 64], chosen = steps[steps.length - 1];
+      /* only reduce colours when a step really brings the file under the cap;
+         never flatten the picture to satisfy a cap it cannot reach */
+      var steps = [8, 12, 16, 24, 32, 48, 64], chosen = 0;
       for (var i = 0; i < steps.length; i++) {
         var t = HWT.encodeImage(S, S, snap(d.data, steps[i]));
         if (t.length <= BG_CAP) { chosen = steps[i]; break; }
       }
-      g.putImageData(new ImageData(snap(d.data, chosen), S, S), 0, 0);
-      draw();
+      if (chosen) { g.putImageData(new ImageData(snap(d.data, chosen), S, S), 0, 0); draw(); }
     }
     settledKey = key;
   }
@@ -1358,15 +1359,17 @@ var TPL_TITLE = "Mina Fam";
     }
     return out;
   }
-  var BG_CAP = 430000;
+  var BG_CAP = 830000;
   function encodeBG() {
     var d = bgCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, S, S).data;
     var blob = HWT.encodeImage(S, S, d);
+    if (blob.length <= BG_CAP) return blob;
     var steps = [8, 12, 16, 24, 32, 48, 64];
-    for (var i = 0; i < steps.length && blob.length > BG_CAP; i++) {
-      blob = HWT.encodeImage(S, S, snap(d, steps[i]));
+    for (var i = 0; i < steps.length; i++) {
+      var t = HWT.encodeImage(S, S, snap(d, steps[i]));
+      if (t.length <= BG_CAP) return t;
     }
-    return blob;
+    return blob;   /* nothing fits: keep the true colours rather than a washed-out picture */
   }
   function encodeThumb(cv) {
     var g = cv.getContext('2d', { willReadFrequently: true });
