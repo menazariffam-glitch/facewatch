@@ -57,7 +57,7 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 </style>
 </head>
 <body>
-<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.0</div></div></div>
+<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.1</div></div></div>
 <div class="layout"><div class="stagewrap"><div class="stagebox"><canvas id="stage" width="454" height="454"></canvas></div></div>
 
 <div class="panel">
@@ -156,8 +156,28 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
       </div>
     </div>
     <div class="row"><label>لونها</label><input type="color" id="ringc" value="#ffffff">
-      <label>حجمها</label><input type="range" id="rings" min="1" max="9" value="3">
+      <label>تخانتها</label><input type="range" id="rings" min="1" max="9" value="3">
       <label>بعدها</label><input type="range" id="ringr" min="150" max="224" value="206">
+    </div>
+    <div class="row" id="row-shape"><label>شكلها</label>
+      <div class="seg" id="seg-shape" style="flex:1;margin:0">
+        <button data-v="line" class="on">شرطة</button><button data-v="square">مربع</button><button data-v="dot">نقطة</button>
+      </div>
+    </div>
+    <div class="row" id="row-count"><label>عددها</label>
+      <div class="seg" id="seg-count" style="flex:1;margin:0">
+        <button data-v="12" class="on">١٢</button><button data-v="60">٦٠</button>
+      </div>
+    </div>
+    <div class="row" id="row-len"><label>طولها</label><input type="range" id="ringl" min="4" max="30" value="14"><span class="val" id="ringlv">14</span></div>
+    <div class="row"><label>أرقام الساعات</label>
+      <div class="seg" id="seg-num" style="flex:1;margin:0">
+        <button data-v="off" class="on">مفيش</button><button data-v="only">بدل الشرط</button><button data-v="with">مع الشرط</button>
+      </div>
+    </div>
+    <div class="row" id="row-num"><label>حجم الأرقام</label><input type="range" id="nums" min="12" max="46" value="24"><span class="val" id="numsv">24</span>
+      <label>لونها</label><input type="color" id="numc" value="#ffffff">
+      <label>بعدها</label><input type="range" id="numr" min="120" max="216" value="178">
     </div>
   </div>
 
@@ -564,7 +584,9 @@ var TPL_TITLE = "Mina Fam";
   var st = {
     title: 'My Face',
     bg: { mode: 'grad', c1: '#0d1b2a', c2: '#1b3a5c', ang: 135, dim: 0, photo: null,
-          ring: 'dots', ringc: '#ffffff', ringS: 3, ringR: 206 },
+          ring: 'dots', ringc: '#ffffff', ringS: 3, ringR: 206,
+          ringShape: 'dot', ringN: 60, ringLen: 14,
+          num: 'off', numSize: 24, numColor: '#ffffff', numFont: 'bold', numR: 178 },
     time: { font: 'bold', hSize: 132, mSize: 132, hColor: '#ff3b30', mColor: '#ffffff',
             layout: 'stack', hx: 0, hy: 0, mx: 0, my: 0,
             colon: false, dot: false, dotColor: '#ff3b30', locked: null, mFree: false },
@@ -662,20 +684,38 @@ var TPL_TITLE = "Mina Fam";
       g.fillStyle = gr; g.fillRect(0, 0, S, S);
     }
     if (st.bg.ring !== 'none') {
-      var n = st.bg.ring === 'dots' ? 60 : 12;
+      var shape = st.bg.ringShape || (st.bg.ring === 'dots' ? 'dot' : 'line');
+      var n = st.bg.ringN || (st.bg.ring === 'dots' ? 60 : 12);
+      var len = st.bg.ringLen || 14;
       g.fillStyle = st.bg.ringc; g.strokeStyle = st.bg.ringc;
       for (var i = 0; i < n; i++) {
         var th = -Math.PI / 2 + i * 2 * Math.PI / n;
         var cs = Math.cos(th), sn = Math.sin(th);
-        if (st.bg.ring === 'dots') {
-          g.beginPath(); g.arc(CX + cs * st.bg.ringR, CY + sn * st.bg.ringR, st.bg.ringS / 2, 0, 6.2832); g.fill();
+        var px2 = CX + cs * st.bg.ringR, py2 = CY + sn * st.bg.ringR;
+        if (shape === 'dot') {
+          g.beginPath(); g.arc(px2, py2, st.bg.ringS / 2, 0, 6.2832); g.fill();
+        } else if (shape === 'square') {
+          g.save(); g.translate(px2, py2); g.rotate(th + Math.PI / 2);
+          g.fillRect(-st.bg.ringS / 2, -len / 2, st.bg.ringS, len);
+          g.restore();
         } else {
           g.lineWidth = st.bg.ringS; g.lineCap = 'round';
           g.beginPath();
-          g.moveTo(CX + cs * (st.bg.ringR - 14), CY + sn * (st.bg.ringR - 14));
-          g.lineTo(CX + cs * st.bg.ringR, CY + sn * st.bg.ringR);
+          g.moveTo(CX + cs * (st.bg.ringR - len), CY + sn * (st.bg.ringR - len));
+          g.lineTo(px2, py2);
           g.stroke();
         }
+      }
+    }
+    if (st.bg.num && st.bg.num !== 'off') {
+      var nF = FONTS[st.bg.numFont || 'bold'] || FONTS.bold;
+      var nS = st.bg.numSize || 24;
+      g.font = nF.w + ' ' + nS + 'px ' + nF.s;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = st.bg.numColor || '#ffffff';
+      for (var hh2 = 1; hh2 <= 12; hh2++) {
+        var th2 = -Math.PI / 2 + hh2 * Math.PI / 6;
+        g.fillText(String(hh2), CX + Math.cos(th2) * st.bg.numR, CY + Math.sin(th2) * st.bg.numR + nS * 0.04);
       }
     }
     drawIcons(g);
@@ -816,7 +856,9 @@ var TPL_TITLE = "Mina Fam";
   function bgKey() {
     var p = st.bg.photo ? (st.bg.photo.currentSrc || st.bg.photo.src || '') : '';
     return [st.bg.mode, st.bg.c1, st.bg.c2, st.bg.ang, st.bg.dim, st.bg.ring, st.bg.ringc,
-            st.bg.ringS, st.bg.ringR, p.length + ':' + p.slice(-40)].join('|');
+            st.bg.ringS, st.bg.ringR, st.bg.ringShape, st.bg.ringN, st.bg.ringLen,
+            st.bg.num, st.bg.numSize, st.bg.numColor, st.bg.numFont, st.bg.numR,
+            p.length + ':' + p.slice(-40)].join('|');
   }
   /* the watch stores the background run-length encoded; big images get colour-quantised
      so the exported face matches what is shown here */
@@ -2043,7 +2085,10 @@ var TPL_TITLE = "Mina Fam";
     var o = {
       v: 1, title: st.title,
       bg: { mode: st.bg.mode, c1: st.bg.c1, c2: st.bg.c2, ang: st.bg.ang, dim: st.bg.dim,
-            ring: st.bg.ring, ringc: st.bg.ringc, ringS: st.bg.ringS, ringR: st.bg.ringR, photo: null },
+            ring: st.bg.ring, ringc: st.bg.ringc, ringS: st.bg.ringS, ringR: st.bg.ringR,
+            ringShape: st.bg.ringShape, ringN: st.bg.ringN, ringLen: st.bg.ringLen,
+            num: st.bg.num, numSize: st.bg.numSize, numColor: st.bg.numColor,
+            numFont: st.bg.numFont, numR: st.bg.numR, photo: null },
       time: { font: st.time.font, hSize: st.time.hSize, mSize: st.time.mSize,
               hColor: st.time.hColor, mColor: st.time.mColor, layout: st.time.layout,
               hx: st.time.hx, hy: st.time.hy, mx: st.time.mx, my: st.time.my,
@@ -2170,6 +2215,12 @@ var TPL_TITLE = "Mina Fam";
     $('dim').value = st.bg.dim; $('dimv').textContent = st.bg.dim;
     segSet('seg-bg', st.bg.mode); segSet('seg-ring', st.bg.ring);
     $('ringc').value = st.bg.ringc; $('rings').value = st.bg.ringS; $('ringr').value = st.bg.ringR;
+    segSet('seg-shape', st.bg.ringShape || 'dot'); segSet('seg-count', String(st.bg.ringN || 60));
+    $('ringl').value = st.bg.ringLen || 14; $('ringlv').textContent = st.bg.ringLen || 14;
+    segSet('seg-num', st.bg.num || 'off');
+    $('nums').value = st.bg.numSize || 24; $('numsv').textContent = st.bg.numSize || 24;
+    $('numc').value = st.bg.numColor || '#ffffff'; $('numr').value = st.bg.numR || 178;
+    markersVis();
     segSet('seg-lay', st.time.layout === 'custom' ? 'stack' : st.time.layout);
     segSet('seg-font', st.time.font);
     $('tsize').value = st.time.hSize; $('tsizev').textContent = st.time.hSize;
@@ -2334,7 +2385,12 @@ var TPL_TITLE = "Mina Fam";
   });
   $('seg-ring').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    st.bg.ring = b.getAttribute('data-v'); segSet('seg-ring', st.bg.ring); redrawAll();
+    st.bg.ring = b.getAttribute('data-v');
+    if (st.bg.ring === 'dots') { st.bg.ringShape = 'dot'; st.bg.ringN = 60; }
+    else if (st.bg.ring === 'ticks') { st.bg.ringShape = 'line'; st.bg.ringN = 12; }
+    segSet('seg-ring', st.bg.ring);
+    segSet('seg-shape', st.bg.ringShape); segSet('seg-count', String(st.bg.ringN));
+    markersVis(); redrawAll();
   });
   $('seg-lay').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
@@ -2355,6 +2411,37 @@ var TPL_TITLE = "Mina Fam";
   $('ringc').addEventListener('input', function () { st.bg.ringc = this.value; redrawAll(); });
   $('rings').addEventListener('input', function () { st.bg.ringS = +this.value; redrawAll(); });
   $('ringr').addEventListener('input', function () { st.bg.ringR = +this.value; redrawAll(); });
+  function markersVis() {
+    var on = st.bg.ring !== 'none';
+    var shape = st.bg.ringShape || (st.bg.ring === 'dots' ? 'dot' : 'line');
+    $('row-shape').classList.toggle('hide', !on);
+    $('row-count').classList.toggle('hide', !on);
+    $('row-len').classList.toggle('hide', !on || shape === 'dot');
+    $('row-num').classList.toggle('hide', (st.bg.num || 'off') === 'off');
+  }
+  $('seg-shape').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    st.bg.ringShape = b.getAttribute('data-v');
+    segSet('seg-shape', st.bg.ringShape); markersVis(); redrawAll();
+  });
+  $('seg-count').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    st.bg.ringN = +b.getAttribute('data-v');
+    segSet('seg-count', String(st.bg.ringN)); redrawAll();
+  });
+  $('ringl').addEventListener('input', function () {
+    st.bg.ringLen = +this.value; $('ringlv').textContent = this.value; redrawAll();
+  });
+  $('seg-num').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    st.bg.num = b.getAttribute('data-v');
+    segSet('seg-num', st.bg.num); markersVis(); redrawAll();
+  });
+  $('nums').addEventListener('input', function () {
+    st.bg.numSize = +this.value; $('numsv').textContent = this.value; redrawAll();
+  });
+  $('numc').addEventListener('input', function () { st.bg.numColor = this.value; redrawAll(); });
+  $('numr').addEventListener('input', function () { st.bg.numR = +this.value; redrawAll(); });
   $('tsize').addEventListener('input', function () {
     unlock();
     st.time.hSize = +this.value;
