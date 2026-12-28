@@ -39,7 +39,8 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 .btn.s{background:#1b2231;color:#cfd7e5;border:1px solid #27303f}
 .btn.w{width:100%;margin-top:8px}
 .val{min-width:38px;text-align:left;color:#7c8798;font-size:12px;font-variant-numeric:tabular-nums}
-.layrow{display:flex;align-items:center;gap:8px;background:#0c0f16;border:1px solid #1e2534;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;color:#cfd7e5}
+.layrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#0c0f16;border:1px solid #1e2534;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;color:#cfd7e5}
+.layctl{flex:1 0 100%;margin-top:2px}
 .layrow.drag{opacity:.8;border-color:#3f6bff;background:#141a26}
 .layrow .grip{flex:0 0 auto;touch-action:none;cursor:grab;color:#7c8798;font-size:16px;line-height:1;padding:3px 5px;-webkit-user-select:none;user-select:none}
 .layrow b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -63,7 +64,7 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 </style>
 </head>
 <body>
-<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.7</div></div></div>
+<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.9</div></div></div>
 <div class="layout"><div class="stagewrap"><div class="stagebox"><canvas id="stage" width="454" height="454"></canvas></div></div>
 
 <div class="panel">
@@ -78,6 +79,8 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
     <div class="h">وجهة مفتوحة من ملف</div>
     <div class="row" style="color:#9aa6b8;font-size:12.5px" id="imptxt">—</div>
     <div id="implist"></div>
+    <button class="btn s w" id="faceimg">أضف صورة أو أيقونة على الوجهة</button>
+    <input type="file" id="faceimgf" accept="image/*" hidden>
     <button class="btn s w" id="impnew">ابدأ وجهة جديدة من الصفر</button>
   </div>
 
@@ -1603,6 +1606,17 @@ var TPL_TITLE = "Mina Fam";
   var SPIN_UNITS = { sec: 60, min: 60, hour12: 12, hour24: 24, steps: 1, battery: 1 };
   var SPIN_CODE = { sec: 154, min: 153, hour12: 150, hour24: 151, steps: 161, battery: 163 };
 
+  /* a horizontal path: the watch can only turn an element around a point, so the layer is
+     swung on a very long arm below it. A long arm makes the arc almost a straight line and
+     keeps the picture's own lean down to a few degrees, which a cloud never shows. */
+  var LIN_R = 3200;
+  function ovLineLen(L) { return Math.max(20, Math.min(600, L.len || 300)); }
+  function ovLineEnd(L) {
+    var a = Math.asin(Math.min(1, ovLineLen(L) / LIN_R)) * 180 / Math.PI;
+    return L.dir === 1 ? a : -a;          /* + = left to right, - = right to left */
+  }
+  function ovLineAngle(L, time) { return ovFraction(L, time) * ovLineEnd(L); }
+
   /* rotation centre: 'spin' = the image's own centre, anything else = the chosen pivot */
   function ovPivot(L) { return (L.mode === 'spin') ? [0.5, 0.5] : [L.px, L.py]; }
 
@@ -1650,6 +1664,14 @@ var TPL_TITLE = "Mina Fam";
     for (var i = 0; i < st.ov.length; i++) {
       var L = st.ov[i], Gm = ovGeom(L);
       if (!Gm) continue;
+      if (L.rot && L.move === 'line') {
+        g.save();
+        g.translate(L.cx, L.cy + LIN_R);
+        g.rotate(ovLineAngle(L, time) * Math.PI / 180);
+        g.drawImage(L.cv, -Gm.w / 2, -LIN_R - Gm.h / 2, Gm.w, Gm.h);
+        g.restore();
+        continue;
+      }
       if (L.rot) {
         g.save();
         g.translate(L.cx, L.cy);
@@ -1665,6 +1687,19 @@ var TPL_TITLE = "Mina Fam";
 
   function ovElement(L, id) {
     var Gm = ovGeom(L);
+    if (L.rot && L.move === 'line') {
+      /* the sprite stays where the preview puts it and turns around a point LIN_R below it */
+      var lx = Math.max(0, Math.round(L.cx - Gm.w / 2));
+      var ly = Math.max(0, Math.round(L.cy - Gm.h / 2));
+      return HWT.pbWrite([
+        [1, 0, 1], [3, 2, HWT.pbWrite([
+          [1, 2, HWT.strBytes(id)],
+          [2, 0, lx], [3, 0, ly], [4, 0, Gm.w], [5, 0, Gm.h],
+          [6, 0, 0], [7, 0, LIN_R],
+          [8, 5, f32(0)], [9, 5, f32(ovLineEnd(L))], [10, 0, SPIN_CODE[L.driver]]
+        ])]
+      ]);
+    }
     if (L.rot) {
       /* the element rotates about its box centre, so the box has to stay centred on the
          sprite's pivot while its origin stays on-screen (the writer cannot encode a negative one) */
@@ -2076,6 +2111,16 @@ var TPL_TITLE = "Mina Fam";
   /* ---------- preview ---------- */
   function drawOvLayer(g, L, time) {
     if (!L.cv) return;
+    if (L.rot !== false && L.move === 'line') {
+      var kL = L.size / L.rect.w;
+      var wL = L.cv.width * kL, hL = L.cv.height * kL;
+      g.save();
+      g.translate(L.cx, L.cy + LIN_R);
+      g.rotate(ovLineAngle(L, time) * Math.PI / 180);
+      g.drawImage(L.cv, -wL / 2, -LIN_R - hL / 2, wL, hL);
+      g.restore();
+      return;
+    }
     var ang = (L.rot ? ovAngle(L, time) : 0) * Math.PI / 180;
     if (L.rect) {
       var w2 = L.size, h2 = L.size * (L.asp || 1), k = w2 / L.rect.w;
@@ -2109,6 +2154,7 @@ var TPL_TITLE = "Mina Fam";
     for (var i = 0; i < IMP.els.length; i++) {
       var e = IMP.els[i];
       if (e.k === 'bg') { g.drawImage(bgCanvas, 0, 0); continue; }
+      if (e.k === 'add') { if (e.cv) g.drawImage(e.cv, Math.round(e.x), Math.round(e.y), e.w, e.h); continue; }
       if (e.k === 'pic') { var cv = impCv(e.id); if (cv) g.drawImage(cv, e.x, e.y); continue; }
       if (e.k === 'digits') {
         var want = digitsToSlots(e, T), x = e.x;
@@ -2207,6 +2253,12 @@ var TPL_TITLE = "Mina Fam";
           px: rw ? fNum(b1, 6) / rw : 0.5, py: rh ? fNum(b1, 7) / rh : 0.5,
           a0: a0, code: code, label: VAL_LABEL[code] || ('عنصر ' + code)
         };
+        /* a wide, shallow sprite that only swings a few degrees is the drifting cloud:
+           give it the straight right-to-left path he asked for */
+        var spr = (L.cv && L.cv.height) ? L.cv.width / L.cv.height : 1;
+        if (spr >= 1.8 && Math.abs(a1 - a0) > 0 && Math.abs(a1 - a0) <= 40) {
+          L.move = 'line'; L.dir = -1; L.len = 300;
+        }
         st.ov.push(L);
         IMP.els.push({ k: 'rot', t: 1, ei: ei, ov: L });
         return;
@@ -2251,7 +2303,7 @@ var TPL_TITLE = "Mina Fam";
   /* the watch draws the elements in the order they sit in the file, first = bottom.
      The tree is a flat run of triplets (element, name, author), so reordering the
      triplets is what moves a layer up or down on the watch. */
-  function reorderTree(tree, els) {
+  function reorderTree(tree, els, extraSegs) {
     var n = 0, i;
     for (i = 0; i < tree.length; i++) if (tree[i][0] === 1) n++;
     if (!n || tree.length !== n * 3) return;      /* not the usual layout: leave it untouched */
@@ -2263,6 +2315,7 @@ var TPL_TITLE = "Mina Fam";
     }
     var out = [], used = {};
     for (i = 0; i < els.length; i++) {
+      if (els[i].k === 'add') { if (els[i].seg) out.push(els[i].seg); continue; }
       var idx = els[i].ei / 3;
       if (idx !== Math.floor(idx) || !segs[idx] || used[idx]) continue;
       used[idx] = 1; out.push(segs[idx]);
@@ -2308,7 +2361,7 @@ var TPL_TITLE = "Mina Fam";
 
     for (var i = 0; i < IMP.els.length; i++) {
       var e = IMP.els[i];
-      if (e.k === 'raw') continue;
+      if (e.k === 'raw' || e.k === 'add') continue;
       var ei = e.ei;
       var inner = HWT.pbRead(tree[ei][2]);
       if (e.k === 'bg') {
@@ -2353,7 +2406,11 @@ var TPL_TITLE = "Mina Fam";
         var wR = Math.round(L.size), hR = Math.round(L.size * (L.asp || 1));
         var kR = L.size / R.w;
         var xR = Math.round(L.cx - wR / 2), yR = Math.round(L.cy - hR / 2);
-        var a0 = L.a0 || 0, a1 = L.rot === false ? a0 : a0 + ovEnd(L);
+        var lineM = L.rot !== false && L.move === 'line';
+        var a0 = lineM ? 0 : (L.a0 || 0);
+        var a1 = lineM ? ovLineEnd(L) : (L.rot === false ? a0 : a0 + ovEnd(L));
+        var pvx = lineM ? 0 : Math.round(L.mode === 'spin' ? L.cv.width * kR / 2 : R.px * kR);
+        var pvy = lineM ? LIN_R : Math.round(L.mode === 'spin' ? L.cv.height * kR / 2 : R.py * kR);
         var codeOut = (L.driver && DRV_OF[L.code] === L.driver) ? L.code : (SPIN_CODE[L.driver] || L.code || 154);
         var imgId = fStr(elSub(inner, 3), 1) || '';
         if (Math.abs(kR - 1) > 0.002) {
@@ -2365,8 +2422,8 @@ var TPL_TITLE = "Mina Fam";
           [1, 2, HWT.strBytes(imgId)],
           [2, 0, xR], [3, 0, yR],
           [4, 0, wR], [5, 0, hR],
-          [6, 0, Math.round(L.mode === 'spin' ? L.cv.width * kR / 2 : R.px * kR)],
-          [7, 0, Math.round(L.mode === 'spin' ? L.cv.height * kR / 2 : R.py * kR)],
+          [6, 0, pvx],
+          [7, 0, pvy],
           [8, 5, f32(a0)], [9, 5, f32(a1)],
           [10, 0, codeOut]
         ]);
@@ -2384,6 +2441,20 @@ var TPL_TITLE = "Mina Fam";
       blobs.push(encodeCanvas(ovCanvas(LO)));
       extra.push(ovElement(LO, ido));
     }
+    /* pictures the user put on the face from the phone: a plain image element at its own
+       place and size, added into the list so its stacking follows the layer order */
+    IMP.els.forEach(function (e) {
+      if (e.k !== 'add' || !e.cv) return;
+      var cvA = blankCanvas(Math.max(1, Math.round(e.w)), Math.max(1, Math.round(e.h)));
+      cvA.getContext('2d').drawImage(e.cv, 0, 0, cvA.width, cvA.height);
+      var idA = pad3(blobs.length + 1);
+      blobs.push(encodeCanvas(cvA));
+      var innerA = HWT.pbWrite([[1, 0, 0], [2, 2, HWT.pbWrite([
+        [1, 2, HWT.strBytes(idA)],
+        [2, 0, Math.round(e.x)], [3, 0, Math.round(e.y)]
+      ])]]);
+      e.seg = [[1, 2, innerA], [2, 2, nm], [3, 2, au]];
+    });
     /* new pictures added on top of an imported face: the preview draws them last,
        so they go last in the file too */
     reorderTree(tree, IMP.els);
@@ -2409,6 +2480,7 @@ var TPL_TITLE = "Mina Fam";
   /* ---------- imported-element list UI ---------- */
   function impLabel(e) {
     if (e.k === 'bg') return 'الخلفية';
+    if (e.k === 'add') return 'صورة مضافة';
     if (e.k === 'pic') return 'صورة ثابتة';
     if (e.k === 'digits') return 'أرقام: ' + (VAL_LABEL[e.val] || ('كود ' + e.val));
     if (e.k === 'text') return 'نص: ' + (VAL_LABEL[e.val] || 'ثابت');
@@ -2459,12 +2531,21 @@ var TPL_TITLE = "Mina Fam";
     if (!IMP) { box.innerHTML = ''; return; }
     var h = '', last = IMP.els.length - 1;
     for (var i = last; i >= 0; i--) {
+      var el = IMP.els[i];
       h += '<div class="layrow" data-i="' + i + '">'
         + '<span class="grip">\u2261</span>'
-        + '<b>' + impLabel(IMP.els[i]) + '</b>'
+        + '<b>' + impLabel(el) + '</b>'
         + '<button class="mv" type="button" data-mv="up"' + (i === last ? ' disabled' : '') + '>\u25B2</button>'
-        + '<button class="mv" type="button" data-mv="dn"' + (i === 0 ? ' disabled' : '') + '>\u25BC</button>'
-        + '</div>';
+        + '<button class="mv" type="button" data-mv="dn"' + (i === 0 ? ' disabled' : '') + '>\u25BC</button>';
+      if (el.k === 'add') {
+        h += '<div class="layctl">'
+          + '<div class="row"><label>أفقي</label><input type="range" data-k="ax" min="0" max="454" value="' + Math.round(el.x) + '"><span class="val">' + Math.round(el.x) + '</span>'
+          + '<label>رأسي</label><input type="range" data-k="ay" min="0" max="454" value="' + Math.round(el.y) + '"><span class="val">' + Math.round(el.y) + '</span></div>'
+          + '<div class="row"><label>الحجم</label><input type="range" data-k="asz" min="12" max="454" value="' + Math.round(Math.max(el.w, el.h)) + '"><span class="val">' + Math.round(Math.max(el.w, el.h)) + '</span>'
+          + '<button class="btn s" type="button" data-act="fdel" style="padding:6px 12px">حذف</button></div>'
+          + '</div>';
+      }
+      h += '</div>';
     }
     box.innerHTML = h;
   }
@@ -2526,7 +2607,9 @@ var TPL_TITLE = "Mina Fam";
       },
       ov: st.ov.map(function (L) {
         return { cx: L.cx, cy: L.cy, size: L.size, rot: L.rot, driver: L.driver, dpu: L.dpu,
-                 dir: L.dir, px: L.px, py: L.py, mode: L.mode || 'pivot', img: L.cv ? L.cv.toDataURL() : null };
+                 dir: L.dir, px: L.px, py: L.py, mode: L.mode || 'pivot',
+                 move: L.move || 'rot', len: L.len || 300,
+                 img: L.cv ? L.cv.toDataURL() : null };
       })
     };
     if (st.bg.photo) {
@@ -2574,6 +2657,7 @@ var TPL_TITLE = "Mina Fam";
       var L3 = ovs[oi3];
       st.ov.push({ cx: L3.cx, cy: L3.cy, size: L3.size, rot: !!L3.rot, driver: L3.driver || 'sec',
                    dpu: L3.dpu || 6, dir: L3.dir || 1, px: L3.px, py: L3.py, mode: L3.mode || 'pivot',
+                   move: L3.move || 'rot', len: L3.len || 300,
                    cv: L3.img ? canvasFromEl(await imgFromURL(L3.img)) : null, thumb: L3.img || '' });
     }
     if (o.analog) {
@@ -2714,15 +2798,21 @@ var TPL_TITLE = "Mina Fam";
       + '<label>رأسي</label><input type="range" data-k="cy" min="0" max="454" value="' + L.cy + '"><span class="val">' + L.cy + '</span></div>';
     h += '<div class="row"><label>النمط</label>' + seg('rot', [['0', 'ثابتة'], ['1', 'بتلف']], L.rot ? '1' : '0') + '</div>';
     if (L.rot) {
-      h += '<div class="row"><label>بتلف مع</label>' + seg('driver', [['sec', 'الثواني'], ['min', 'الدقايق'], ['hour12', 'الساعات ١٢'], ['hour24', 'الساعات ٢٤'], ['steps', 'الخطوات'], ['battery', 'البطارية']], L.driver) + '</div>';
-      if (L.driver !== 'steps' && L.driver !== 'battery') {
-        h += '<div class="row"><label>درجة لكل وحدة</label><input type="range" data-k="dpu" min="0.1" max="30" step="0.1" value="' + L.dpu + '"><span class="val">' + L.dpu + '</span></div>';
-      }
-      h += '<div class="row"><label>الاتجاه</label>' + seg('dir', [['1', 'مع'], ['-1', 'عكس']], L.dir) + '</div>';
-      h += '<div class="row"><label>الدوران</label>' + seg('mode', [['pivot', 'حول نقطة'], ['spin', 'حول نفسها']], L.mode || 'pivot') + '</div>';
-      if (!L.keep && (L.mode || 'pivot') === 'pivot') {
-        h += '<div class="row"><label>نقطة الدوران أفقي</label><input type="range" data-k="px" min="0" max="100" value="' + Math.round(L.px * 100) + '"><span class="val">' + Math.round(L.px * 100) + '</span>'
-          + '<label>رأسي</label><input type="range" data-k="py" min="0" max="100" value="' + Math.round(L.py * 100) + '"><span class="val">' + Math.round(L.py * 100) + '</span></div>';
+      h += '<div class="row"><label>الحركة</label>' + seg('move', [['rot', 'لف'], ['line', 'أفقي']], L.move === 'line' ? 'line' : 'rot') + '</div>';
+      h += '<div class="row"><label>بتتحرك مع</label>' + seg('driver', [['sec', 'الثواني'], ['min', 'الدقايق'], ['hour12', 'الساعات ١٢'], ['hour24', 'الساعات ٢٤'], ['steps', 'الخطوات'], ['battery', 'البطارية']], L.driver) + '</div>';
+      if (L.move === 'line') {
+        h += '<div class="row"><label>المسافة</label><input type="range" data-k="len" min="40" max="500" value="' + (L.len || 300) + '"><span class="val">' + (L.len || 300) + '</span></div>';
+        h += '<div class="row" style="color:#7c8798;font-size:12px">بتمشي أفقي من اليمين للشمال، من غير لف.</div>';
+      } else {
+        if (L.driver !== 'steps' && L.driver !== 'battery') {
+          h += '<div class="row"><label>درجة لكل وحدة</label><input type="range" data-k="dpu" min="0.1" max="30" step="0.1" value="' + L.dpu + '"><span class="val">' + L.dpu + '</span></div>';
+        }
+        h += '<div class="row"><label>الاتجاه</label>' + seg('dir', [['1', 'مع'], ['-1', 'عكس']], L.dir) + '</div>';
+        h += '<div class="row"><label>الدوران</label>' + seg('mode', [['pivot', 'حول نقطة'], ['spin', 'حول نفسها']], L.mode || 'pivot') + '</div>';
+        if (!L.keep && (L.mode || 'pivot') === 'pivot') {
+          h += '<div class="row"><label>نقطة الدوران أفقي</label><input type="range" data-k="px" min="0" max="100" value="' + Math.round(L.px * 100) + '"><span class="val">' + Math.round(L.px * 100) + '</span>'
+            + '<label>رأسي</label><input type="range" data-k="py" min="0" max="100" value="' + Math.round(L.py * 100) + '"><span class="val">' + Math.round(L.py * 100) + '</span></div>';
+        }
       }
     }
     return h + '</div>';
@@ -2817,7 +2907,7 @@ var TPL_TITLE = "Mina Fam";
       L = { cv: cv, cx: 322, cy: 110, size: 140, rot: true, mode: 'spin', px: 0.5, py: 0.5,
             driver: 'min', dpu: 6, dir: 1, label: 'كورة أرضية' };
     } else if (kind === 'clouds') {
-      L = { cv: cv, cx: 78, cy: 316, size: 320, rot: true, mode: 'pivot', px: 0.03, py: 0.5,
+      L = { cv: cv, cx: 360, cy: 300, size: 320, rot: true, move: 'line', len: 400, mode: 'pivot', px: 0.5, py: 0.5,
             driver: 'hour24', dpu: 0.5, dir: -1, label: 'سحاب' };
     } else {
       L = { cv: cv, cx: 227, cy: 160, size: 296, rot: true, mode: 'spin', px: 0.5, py: 0.5,
@@ -2877,6 +2967,14 @@ var TPL_TITLE = "Mina Fam";
       toast(v === 'spin' ? 'الصورة بتلف حول نفسها' : 'الصورة بتلف حول نقطة');
     }
     else if (key === 'dir') L.dir = +v;
+    else if (key === 'move') {
+      L.move = v === 'line' ? 'line' : 'rot';
+      if (L.move === 'line') {
+        L.dir = -1;
+        if (!L.len) L.len = 300;
+        toast('بتمشي أفقي من اليمين للشمال');
+      } else toast('بترجع للف');
+    }
     else if (key === 'driver') {
       L.driver = v;
       L.dpu = v === 'hour12' ? 30 : v === 'hour24' ? 15 : 6;
@@ -3097,11 +3195,58 @@ var TPL_TITLE = "Mina Fam";
   });
   $('impnew').addEventListener('click', function () { impReset(); });
 
+  function addFaceImage(file) {
+    var url = URL.createObjectURL(file);
+    var im = new Image();
+    im.onload = function () {
+      URL.revokeObjectURL(url);
+      var sc = Math.min(1, 454 / Math.max(im.width, im.height));
+      var w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
+      var cv = blankCanvas(w, h);
+      cv.getContext('2d').drawImage(im, 0, 0, w, h);
+      IMP.els.push({ k: 'add', cv: cv, x: Math.round((454 - w) / 2), y: Math.round((454 - h) / 2), w: w, h: h });
+      renderLayerList(); draw();
+      toast('اتضافت في قايمة الطبقات — حرّكها وكبّرها من هناك');
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); toast('الصورة مش مقروءة'); };
+    im.src = url;
+  }
+  $('faceimg').addEventListener('click', function () { $('faceimgf').click(); });
+  $('faceimgf').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (f && IMP) addFaceImage(f);
+    this.value = '';
+  });
+
   $('laylist').addEventListener('click', function (e) {
+    var del = e.target.closest('button[data-act=fdel]');
+    if (del && IMP) {
+      var drow = del.closest('.layrow');
+      var di = drow ? +drow.getAttribute('data-i') : -1;
+      if (IMP.els[di] && IMP.els[di].k === 'add') { IMP.els.splice(di, 1); renderLayerList(); draw(); }
+      return;
+    }
     var b = e.target.closest('button.mv'); if (!b || !IMP) return;
     var row = b.closest('.layrow'); if (!row) return;
     var i = +row.getAttribute('data-i');
     layMove(i, b.getAttribute('data-mv') === 'up' ? i + 1 : i - 1);
+  });
+  $('laylist').addEventListener('input', function (e) {
+    var t = e.target, k = t.getAttribute && t.getAttribute('data-k');
+    if (!k || !IMP) return;
+    var row = t.closest('.layrow'); if (!row) return;
+    var el = IMP.els[+row.getAttribute('data-i')]; if (!el || el.k !== 'add') return;
+    var v = +t.value;
+    if (k === 'ax') el.x = v;
+    else if (k === 'ay') el.y = v;
+    else if (k === 'asz') {
+      var ar = el.cv.width / el.cv.height;
+      if (ar >= 1) { el.w = Math.max(1, v); el.h = Math.max(1, Math.round(v / ar)); }
+      else { el.h = Math.max(1, v); el.w = Math.max(1, Math.round(v * ar)); }
+    }
+    var val = t.parentNode.querySelector('.val');
+    if (val) val.textContent = k === 'asz' ? Math.round(Math.max(el.w, el.h)) : v;
+    draw();
   });
   $('laylist').addEventListener('pointerdown', function (e) {
     var g = e.target.closest('.grip'); if (!g || !IMP) return;
