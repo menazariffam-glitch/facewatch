@@ -39,6 +39,12 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 .btn.s{background:#1b2231;color:#cfd7e5;border:1px solid #27303f}
 .btn.w{width:100%;margin-top:8px}
 .val{min-width:38px;text-align:left;color:#7c8798;font-size:12px;font-variant-numeric:tabular-nums}
+.layrow{display:flex;align-items:center;gap:8px;background:#0c0f16;border:1px solid #1e2534;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;color:#cfd7e5}
+.layrow.drag{opacity:.8;border-color:#3f6bff;background:#141a26}
+.layrow .grip{flex:0 0 auto;touch-action:none;cursor:grab;color:#7c8798;font-size:16px;line-height:1;padding:3px 5px;-webkit-user-select:none;user-select:none}
+.layrow b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layrow .mv{border:0;background:#1b2231;color:#cfd7e5;border-radius:8px;min-width:32px;height:30px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.layrow .mv:disabled{opacity:.3}
 .tog{display:flex;align-items:center;gap:8px;font-size:13px;color:#c3cbd8}
 .tog input{appearance:none;-webkit-appearance:none;width:40px;height:24px;border-radius:12px;background:#2a3245;position:relative;cursor:pointer;transition:background .18s;margin:0;flex:0 0 auto}
 .tog input:checked{background:#3f6bff}
@@ -57,7 +63,7 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
 </style>
 </head>
 <body>
-<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.6</div></div></div>
+<div class="top"><div>فيس واتش</div><div class="topr"><button class="btn p hide" id="inst" type="button">ثبّت</button><div class="v" id="ver">v2.7</div></div></div>
 <div class="layout"><div class="stagewrap"><div class="stagebox"><canvas id="stage" width="454" height="454"></canvas></div></div>
 
 <div class="panel">
@@ -73,6 +79,12 @@ input[type=text]{flex:1;min-width:120px;background:#0c0f16;border:1px solid #263
     <div class="row" style="color:#9aa6b8;font-size:12.5px" id="imptxt">—</div>
     <div id="implist"></div>
     <button class="btn s w" id="impnew">ابدأ وجهة جديدة من الصفر</button>
+  </div>
+
+  <div class="sec hide" id="sec-layers">
+    <div class="h">ترتيب الطبقات</div>
+    <div id="laylist"></div>
+    <div class="row" style="color:#7c8798;font-size:12px">اللي فوق في القايمة يظهر فوق على الساعة. اسحب السطر من ≡ أو دوس الأسهم — الترتيب بيتصدّر مع الملف.</div>
   </div>
 
   <div class="sec hide" id="sec-analog">
@@ -2090,13 +2102,13 @@ var TPL_TITLE = "Mina Fam";
     g.save();
     g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'top';
     g.clearRect(0, 0, S, S);
-    g.drawImage(bgCanvas, 0, 0);
     var T = { hh: time.getHours(), mm: time.getMinutes(), ss: time.getSeconds(),
               dd: time.getDate(), mo: time.getMonth() + 1, wk: time.getDay(),
               steps: 6543, cal: 320, hr: 72, batt: 88 };
+    /* the list order is the stacking order: the first element is the bottom one */
     for (var i = 0; i < IMP.els.length; i++) {
       var e = IMP.els[i];
-      if (e.k === 'bg') continue;
+      if (e.k === 'bg') { g.drawImage(bgCanvas, 0, 0); continue; }
       if (e.k === 'pic') { var cv = impCv(e.id); if (cv) g.drawImage(cv, e.x, e.y); continue; }
       if (e.k === 'digits') {
         var want = digitsToSlots(e, T), x = e.x;
@@ -2236,6 +2248,30 @@ var TPL_TITLE = "Mina Fam";
     toast('وجهة جديدة');
   }
 
+  /* the watch draws the elements in the order they sit in the file, first = bottom.
+     The tree is a flat run of triplets (element, name, author), so reordering the
+     triplets is what moves a layer up or down on the watch. */
+  function reorderTree(tree, els) {
+    var n = 0, i;
+    for (i = 0; i < tree.length; i++) if (tree[i][0] === 1) n++;
+    if (!n || tree.length !== n * 3) return;      /* not the usual layout: leave it untouched */
+    var segs = [];
+    for (i = 0; i < n; i++) {
+      var at = i * 3;
+      if (tree[at][0] !== 1 || tree[at + 1][0] !== 2 || tree[at + 2][0] !== 3) return;
+      segs.push([tree[at], tree[at + 1], tree[at + 2]]);
+    }
+    var out = [], used = {};
+    for (i = 0; i < els.length; i++) {
+      var idx = els[i].ei / 3;
+      if (idx !== Math.floor(idx) || !segs[idx] || used[idx]) continue;
+      used[idx] = 1; out.push(segs[idx]);
+    }
+    for (i = 0; i < segs.length; i++) if (!used[i]) out.push(segs[i]);
+    tree.length = 0;
+    for (i = 0; i < out.length; i++) tree.push(out[i][0], out[i][1], out[i][2]);
+  }
+
   /* ---------- export: rebuild the imported tree ---------- */
   async function buildHwtImported() {
     var wf2 = IMP.wf;
@@ -2348,12 +2384,10 @@ var TPL_TITLE = "Mina Fam";
       blobs.push(encodeCanvas(ovCanvas(LO)));
       extra.push(ovElement(LO, ido));
     }
-    if (extra.length) {
-      var at = 0;
-      IMP.els.forEach(function (e) { if (e.k === 'bg') at = e.ei + 3; });
-      if (!at) at = tree.length;
-      for (var q = extra.length - 1; q >= 0; q--) tree.splice(at, 0, [1, 2, extra[q]], [2, 2, nm], [3, 2, au]);
-    }
+    /* new pictures added on top of an imported face: the preview draws them last,
+       so they go last in the file too */
+    reorderTree(tree, IMP.els);
+    for (var q = 0; q < extra.length; q++) tree.push([1, 2, extra[q]], [2, 2, nm], [3, 2, au]);
 
     var proto = HWT.pbWrite(tree);
     var raw = HWT.buildRaw(wf2, proto, blobs);
@@ -2416,6 +2450,40 @@ var TPL_TITLE = "Mina Fam";
     if (!IMP) { box.innerHTML = ''; return; }
     $('imptxt').textContent = IMP.name + ' — ' + IMP.els.length + ' عنصر، ' + IMP.imgs.length + ' صورة' + (IMP.rawCount ? '، ' + IMP.rawCount + ' عنصر محفوظ زي ما هو' : '');
     box.innerHTML = IMP.els.map(impCard).join('');
+  }
+
+  /* ---------- layer order ---------- */
+  function renderLayerList() {
+    var box = $('laylist');
+    if (!box) return;
+    if (!IMP) { box.innerHTML = ''; return; }
+    var h = '', last = IMP.els.length - 1;
+    for (var i = last; i >= 0; i--) {
+      h += '<div class="layrow" data-i="' + i + '">'
+        + '<span class="grip">\u2261</span>'
+        + '<b>' + impLabel(IMP.els[i]) + '</b>'
+        + '<button class="mv" type="button" data-mv="up"' + (i === last ? ' disabled' : '') + '>\u25B2</button>'
+        + '<button class="mv" type="button" data-mv="dn"' + (i === 0 ? ' disabled' : '') + '>\u25BC</button>'
+        + '</div>';
+    }
+    box.innerHTML = h;
+  }
+  function layMove(from, to) {
+    if (!IMP || to < 0 || to >= IMP.els.length || from === to) return;
+    IMP.els.splice(to, 0, IMP.els.splice(from, 1)[0]);
+    renderLayerList(); draw();
+  }
+  var layDrag = null;
+  function layDrop() {
+    if (!layDrag) return;
+    layDrag.classList.remove('drag');
+    layDrag = null;
+    var rows = [].slice.call($('laylist').children), n = rows.length;
+    if (!IMP || n !== IMP.els.length) { renderLayerList(); return; }
+    var next = new Array(n);
+    for (var i = 0; i < n; i++) next[n - 1 - i] = IMP.els[+rows[i].getAttribute('data-i')];
+    IMP.els = next;
+    renderLayerList(); draw();
   }
 
   /* ---------- project save / load ---------- */
@@ -2542,6 +2610,7 @@ var TPL_TITLE = "Mina Fam";
     var isImp = !!st.imp;
     segSet('seg-mode', st.mode);
     $('sec-imp').classList.toggle('hide', !isImp);
+    $('sec-layers').classList.toggle('hide', !isImp);
     $('sec-mode').classList.toggle('hide', isImp);
     $('sec-analog').classList.toggle('hide', isImp || st.mode !== 'analog');
     $('sec-data').classList.toggle('hide', isImp || st.mode !== 'analog');
@@ -2549,7 +2618,7 @@ var TPL_TITLE = "Mina Fam";
     $('sec-ddata').classList.toggle('hide', isImp || st.mode === 'analog');
     $('sec-text').classList.toggle('hide', isImp || st.mode === 'analog');
     $('row-ring').classList.toggle('hide', isImp || st.mode === 'analog');
-    if (isImp) renderImpList();
+    if (isImp) { renderImpList(); renderLayerList(); }
     var A = st.analog;
     segSet('seg-hstyle', A.style);
     segSet('seg-mat', A.mat || 'flat');
@@ -3027,6 +3096,36 @@ var TPL_TITLE = "Mina Fam";
     renderImpList(); draw();
   });
   $('impnew').addEventListener('click', function () { impReset(); });
+
+  $('laylist').addEventListener('click', function (e) {
+    var b = e.target.closest('button.mv'); if (!b || !IMP) return;
+    var row = b.closest('.layrow'); if (!row) return;
+    var i = +row.getAttribute('data-i');
+    layMove(i, b.getAttribute('data-mv') === 'up' ? i + 1 : i - 1);
+  });
+  $('laylist').addEventListener('pointerdown', function (e) {
+    var g = e.target.closest('.grip'); if (!g || !IMP) return;
+    layDrag = g.closest('.layrow'); if (!layDrag) return;
+    layDrag.classList.add('drag');
+    try { layDrag.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  });
+  $('laylist').addEventListener('pointermove', function (e) {
+    if (!layDrag) return;
+    var box = $('laylist'), y = e.clientY, rows = [].slice.call(box.children);
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r === layDrag) continue;
+      var b = r.getBoundingClientRect();
+      if (y >= b.top && y <= b.bottom) {
+        box.insertBefore(layDrag, y > b.top + b.height / 2 ? r.nextSibling : r);
+        break;
+      }
+    }
+    e.preventDefault();
+  });
+  $('laylist').addEventListener('pointerup', layDrop);
+  $('laylist').addEventListener('pointercancel', layDrop);
 
   $('exp').addEventListener('click', async function () {
     try {
